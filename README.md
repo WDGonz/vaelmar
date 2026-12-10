@@ -2,7 +2,7 @@
 
 Mapa 3D interactivo de Vael'mar, un archipiélago mitológico formado por el cuerpo del titán caído Kor.
 
-Se puede girar y acercar la cámara, cambiar entre las cuatro eras del mundo, abrir las leyendas de cada lugar y seguir la ruta de la heroína Nimae. Tiene sonido ambiente generado en el navegador: mar, viento, truenos y el latido del volcán.
+Se puede girar y acercar la cámara, cambiar entre las cuatro eras del mundo, abrir las leyendas de cada lugar y seguir la ruta de la heroína Nimae. Incluye una galería de personajes con retratos ilustrados y fichas, y sonido ambiente generado en el navegador: mar, viento, truenos y el latido del volcán.
 
 ## Estructura
 
