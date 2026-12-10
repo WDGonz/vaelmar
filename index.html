@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vael'mar: mapa 3D</title>
+<meta name="claude:search" content="Mapa 3D interactivo del archipiélago mítico de Vael'mar, un mundo de fantasía formado por el cuerpo de un titán caído. Se gira y acerca la cámara, se cambia entre cuatro eras, se abren las leyendas de cada lugar y se sigue la ruta de la heroína Nimae. Escena low-poly nocturna con mar turquesa, un volcán que late y tormentas, al estilo de un mapa de fantasía o un juego de exploración.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un mito contado de noche junto al fuego; sobrio y atmosférico
+   IDEA: una carta náutica viva: el mar es la página y las islas son el cuerpo de un dios
+   PICTURE: el archipiélago 3D a pantalla completa, con el volcán latiendo en el centro
+   COLOUR and TYPE: mar verde azulado profundo, sal blanca, brasa coral; Marcellus tallada y Alegreya Sans
+   LAYOUT: escena a sangre; título arriba a la izquierda, ficha a la derecha, eras abajo; en móvil la ficha sube desde abajo */
+:root{color-scheme:dark;--bg:#061a1d;--ink:#eef3ef;--mut:#a9c0bc;--ember:#ff7a4d;--salt:#f3efe4;--glass:rgba(6,24,27,.8);--line:rgba(238,243,239,.16)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Alegreya Sans',system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;margin:0;line-height:1.08}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#0f4448,#061a1d 70%)}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;pointer-events:auto;background:none;border:0;padding:6px 8px;font-size:14px;line-height:1.1;color:var(--ink);text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.9);white-space:nowrap;display:none}
+.lbl::after{content:'';display:block;width:7px;height:7px;margin:4px auto 0;border-radius:50%;background:var(--salt);box-shadow:0 0 8px var(--salt)}
+.lbl.reg{font:19px/1.1 Marcellus,Georgia,serif;color:var(--salt)}
+.lbl.reg::after{display:none}
+.lbl:hover,.lbl.on{color:var(--ember)}
+.lbl.on::after{background:var(--ember);box-shadow:0 0 10px var(--ember)}
+</style>
+<div id="stage"><div id="labels"></div></div>
+
+<style>
+.box{position:fixed;z-index:2;border-radius:14px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--line)}
+#top{left:16px;top:16px;max-width:390px;padding:16px 18px}
+#top h1{font-size:clamp(30px,4vw,44px);color:var(--salt)}
+#top p{margin:.35em 0 0;color:var(--mut);font-size:15px}
+#top .hint{font-size:13px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-weight:500}
+.btn:hover{border-color:var(--mut)}
+.btn.pri{background:var(--ember);border-color:var(--ember);color:#2a1209;font-weight:700}
+.btn[disabled]{opacity:.4;cursor:default}
+</style>
+<header id="top" class="box">
+  <h1>Vael'mar</h1>
+  <p>El archipiélago del titán caído</p>
+  <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><button class="btn" id="bt-snd" aria-pressed="false">Activar sonido</button></div>
+  <p class="hint">Arrastra para girar, usa la rueda o pellizca para acercarte, y toca un nombre o una isla. Con sonido: mar, viento, truenos y el latido, que suena más fuerte cerca del volcán. Prototipo: relieve generado por código.</p>
+</header>
+
+<style>
+#panel{right:16px;top:16px;bottom:16px;width:360px;display:flex;flex-direction:column}
+#tog{display:none}
+#pc{overflow:auto;padding:22px 22px 26px;flex:1}
+#pc h2{font-size:32px;margin:.15em 0 .45em;text-wrap:balance;color:var(--salt)}
+#pc h3{font-size:19px;margin:1.3em 0 .55em;color:var(--salt)}
+#pc p{margin:0 0 .8em}
+.lg{font-size:17px}
+.kick{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px;margin:0!important}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.rl,.pl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rl button,.pl button{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;text-align:left;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.rl button:hover,.pl button:hover{border-color:var(--ember)}
+.rl b{display:block;font-weight:500}.rl small,.pl small{color:var(--mut);font-size:13px}
+.pl button.gone{opacity:.6}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px}
+dt{color:var(--mut);font-size:14px;padding-top:2px}dd{margin:0}
+.back{background:none;border:0;padding:0;min-height:44px;color:var(--mut);font-size:14px}
+.back:hover{color:var(--ink)}
+.note{color:var(--mut);font-size:13px}
+.tn{display:flex;gap:8px;margin:1.1em 0 .4em}
+</style>
+<aside id="panel" class="box" aria-live="polite">
+  <button id="tog" class="btn">Ocultar ficha</button>
+  <div id="pc"></div>
+</aside>
+
+<style>
+#eras{left:16px;right:392px;bottom:16px;max-width:720px;padding:12px}
+.eb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.eb button{min-height:54px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.05);padding:6px 10px;text-align:left}
+.eb button:hover{border-color:var(--line)}
+.eb b{display:block;font:16px/1.15 Marcellus,Georgia,serif}
+.eb small{color:var(--mut);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb button[aria-pressed=true]{border-color:var(--ember);background:rgba(255,122,77,.15)}
+#et{margin:10px 4px 0;font-size:15px}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:var(--bg);font:22px Marcellus,Georgia,serif;color:var(--salt);text-align:center;padding:24px;transition:opacity .7s}
+#load.off{opacity:0;pointer-events:none}
+@media (max-width:760px){
+  #top{left:8px;right:8px;top:8px;max-width:none;padding:10px 12px}
+  #top h1{font-size:28px}
+  #top .hint,#top>p:first-of-type{display:none}
+  .acts{margin-top:8px}
+  #eras{left:8px;right:8px;bottom:calc(40vh + 16px);padding:8px}
+  .eb small,#et{display:none}
+  .eb button{min-height:44px;padding:6px}
+  .eb b{font-size:14px}
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:40vh}
+  #pc{padding:14px 16px 18px}
+  #pc h2{font-size:26px}
+  #tog{display:block;margin:8px 8px 0;min-height:36px}
+  body.pmin #pc{display:none}
+  body.pmin #tog{margin:8px}
+  body.pmin #eras{bottom:72px}
+}
+</style>
+<nav id="eras" class="box" aria-label="Eras">
+  <div class="eb" id="eb"></div>
+  <p id="et"></p>
+</nav>
+<div id="load">Levantando el archipiélago…</div>
+
+<script>
+setTimeout(()=>{if(!window.__vael){const l=document.getElementById('load');l.textContent='No se pudo iniciar el mapa 3D. Revisa la conexión o prueba en otro navegador.'}},15000);
+</script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+const $=s=>document.querySelector(s);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Datos del mundo (de la biblia de Vael'mar) ---------- */
+const REG=[
+ {id:'corona',n:'La Corona Rota',parte:'Cabeza',deidad:'Thaal, el Viento Encadenado',paisaje:'Acantilados negros partidos por un canal profundo.',clima:'Tormentas constantes y niebla.',c:'#8a9099',x:0,z:-62,y:22},
+ {id:'bosque',n:'El Bosque de los Susurros',parte:'Hombro y brazo izquierdo',deidad:'Ilun, el Susurrante',paisaje:'Árboles de corteza plateada sobre roca húmeda.',clima:'Lluvia fina, templado.',c:'#6fa06a',x:-60,z:-36,y:12},
+ {id:'corazon',n:'El Corazón de Kor',parte:'Pecho',deidad:'Kor, el Titán Dormido, y Meriwen, la Brasa',paisaje:'Volcán central con lagos de basalto y ríos de lava lentos.',clima:'Cálido, con ceniza en el aire.',c:'#ff7a4d',x:0,z:-7,y:26},
+ {id:'dedos',n:'Los Dedos',parte:'Mano derecha',deidad:'Ondria, la Madre que Llora',paisaje:'Cinco penínsulas rocosas con calas y aldeas de pescadores.',clima:'Ventoso y salado.',c:'#c9a46a',x:72,z:-18,y:10},
+ {id:'bahia',n:'La Bahía de Orvane',parte:'Costado izquierdo',deidad:'Ninguna: tierra maldita',paisaje:'Bahía de aguas verdes con una ciudad hundida.',clima:'Calmo, de aguas turbias.',c:'#8e8a58',x:-66,z:20,y:10},
+ {id:'salinas',n:'Las Salinas del Olvido',parte:'Piernas y pies',deidad:'Sareth, la Señora del Olvido',paisaje:'Desierto de sal blanca, llano y cegador.',clima:'Seco: calor de día, helado de noche.',c:'#f3efe4',x:6,z:58,y:8},
+ {id:'mar',n:'El Mar de las Lágrimas',parte:'Lo que rodea al cuerpo',deidad:'Ondria, la Madre que Llora',paisaje:'Mar interior turquesa, poco profundo, con arrecifes.',clima:'Calmo, salvo en invierno.',c:'#4fc1b5',x:34,z:16,y:3}
+];
+const PL=[
+ {id:'hendidura',n:'La Hendidura',r:'corona',x:16,z:-58,e:[1,2,3],l:'El canal que parte la cabeza de Kor es la herida del golpe de Thaal. Los marineros dicen que en las noches de invierno el agua del canal corre hacia arriba, como si la herida quisiera cerrarse.'},
+ {id:'ojo',n:'El Ojo de Kor',r:'corona',x:-14,z:-61,e:[0,1,2,3],l:'Un lago redondo en lo alto de los acantilados, siempre quieto aunque arrecie la tormenta. Quien mira su fondo ve a Kor soñando, pero nadie recuerda después qué soñaba.'},
+ {id:'observatorio',n:'El Observatorio de las Cadenas',r:'corona',x:-25,z:-55,e:[2,3],lift:11,l:'Una torre de piedra donde los antiguos contaban los eslabones de espuma que atan a Thaal. Según sus registros, cada invierno hay un eslabón menos.'},
+ {id:'arbol',n:'El Árbol Primero',r:'bosque',x:-74,z:-30,e:[1,2,3],lift:18,l:'Nació de la primera lágrima de Ondria y recuerda el instante exacto de la Hendidura. Los Oyentes saben que en ese recuerdo hay una segunda figura junto a Thaal, pero nunca dijeron quién era.'},
+ {id:'claro',n:'El Claro del Eco',r:'bosque',x:-50,z:-24,e:[1,2,3],l:'Lo que se dice en voz alta en este claro se repite durante cien años. Por eso los Oyentes solo entran en silencio, y los enamorados van a jurarse amor.'},
+ {id:'cumbre',n:'La Cumbre del Latido',r:'corazon',x:0,z:-7,e:[0,1,2,3],lift:5,l:'En el cráter, la lava sube y baja con el ritmo del corazón del titán. Hace trescientos años latía doce veces por día; hoy late nueve.'},
+ {id:'templo',n:'El Templo de la Brasa',r:'corazon',x:13,z:5,e:[2,3],lift:6,l:'Excavado en la ladera, guarda la llama que Meriwen encendió con la primera chispa. Si alguna vez se apaga, los Custodios no saben si podrán volver a encenderla.'},
+ {id:'garfio',n:'Puerto Garfio',r:'dedos',x:56,z:1,e:[2,3],lift:4,l:'El puerto principal de los Garfios, en la palma de la mano de Kor. Aquí vive Nimae y aquí empieza su viaje.'},
+ {id:'nudillo',n:'Aldea Nudillo',r:'dedos',x:72,z:-21,e:[2,3],lift:4,l:'Una aldea de pescadores sobre el nudillo de Kor. Sus casas miran al mar abierto, de espaldas al volcán.'},
+ {id:'faro',n:'El Faro de la Uña',r:'dedos',x:103,z:-10,e:[2,3],lift:10,l:'Está en la punta del dedo más largo y no se enciende con fuego, sino con agua de mar que brilla cuando Ondria está triste. Los Garfios leen el futuro en su color.'},
+ {id:'torre',n:'La Torre Hundida',r:'bahia',x:-50,z:23,e:[2,3],lift:8,l:'El rey Orvane construyó una torre de hierro y basalto para llegar al corazón de Kor por debajo de la tierra. Cuando estaba por tocarlo, Ondria subió la marea en una sola noche y hundió la ciudad entera. La punta de la torre todavía asoma sobre el agua.'},
+ {id:'muelle',n:'El Muelle de los Ahogados',r:'bahia',x:-74,z:31,e:[3],lift:3,l:'En las noches sin luna se oyen campanas bajo el agua. Los Orvanos creen que la ciudad sigue viva allá abajo, esperando a que alguien termine lo que empezó su rey.'},
+ {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:10,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
+ {id:'espejo',n:'El Espejo Blanco',r:'salinas',x:25,z:54,e:[1,2,3],lift:3,l:'Un lago seco tan liso que refleja el cielo. Los muertos que caminan hacia el sur llegan hasta aquí y se disuelven en su reflejo.'},
+ {id:'islote',n:'El Islote del Llanto',r:'mar',x:38,z:32,e:[1,2,3],lift:4,l:'Una roca solitaria en medio del mar interior. Dicen que es el lugar donde cayó la última lágrima de Ondria.'}
+];
+const ERAS=[
+ {n:'El Abrazo',d:'Sin tiempo',t:'Kor está entero y Ondria lo abraza. Todavía no hay islas, ni bosque, ni sal, ni humanos.'},
+ {n:'El Llanto',d:'100 años',t:'Thaal parte a Kor con la Hendidura y el cuerpo se rompe en islas. De las lágrimas de Ondria nacen el bosque y la sal.'},
+ {n:'Las Chispas',d:'Unos 600 años',t:'Nacen los humanos y sus pueblos. El rey Orvane levanta su Torre para robar el corazón de Kor.'},
+ {n:'La Sal',d:'Presente: año 312',t:'La ciudad de Orvane está bajo el agua y el latido de Kor se apaga: hoy late 9 veces por día.'}
+];
+const STOPS=[
+ {p:'garfio',t:'Nimae oye el latido bajo el agua, y el Faro de la Uña brilla de un color que nadie había visto.'},
+ {p:'templo',t:'Teyo el Contador le muestra sus tablillas: si el ritmo sigue cayendo, Kor dejará de latir en 40 años.'},
+ {p:'arbol',t:'Ilse Sin Voz la guía hasta el recuerdo de la Hendidura, pero el árbol solo muestra una silueta.'},
+ {p:'torre',t:'Nimae bucea hasta la torre y encuentra un fragmento de la hoja de Thaal. Allí conoce a Caedran, el último heredero de Orvane.'},
+ {p:'puerta',t:'Para cruzar entrega un recuerdo: Sareth le quita el rostro de su madre. Del otro lado entiende quién era la segunda figura.'},
+ {p:'hendidura',t:'En plena tormenta, Caedran intenta romper la cadena de Thaal. Nimae debe elegir: devolver la hoja al mar para que Kor descanse, o clavarla en el corazón para despertarlo.'}
+].map(s=>({...s,...PL.find(p=>p.id===s.p)}));
+const beatP=[1.1,1.5,1.7,2.6],beatA=[1.6,1.25,1.1,.6];
+
+/* ---------- Ruido y relieve ---------- */
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+const vn=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const fbm=(x,y)=>{let s=0,a=.5,f=1;for(let i=0;i<4;i++){s+=a*vn(x*f,y*f);f*=2;a*=.5}return s/.9375};
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const D=Math.PI/180;
+const SH=[
+ {r:'corona',p:'corona',cx:0,cz:-58,rx:31,rz:13.5},
+ {r:'bosque',p:'bosque',cx:-62,cz:-29,rx:37,rz:15},
+ {r:'corazon',p:'corazon',cx:0,cz:-7,rx:32,rz:22},
+ {r:'dedos',p:'dedos',cx:66,cz:-10,rx:19,rz:14},
+ {r:'bahia',p:'bahia',cx:-59,cz:25,rx:32,rz:15},
+ {r:'salinas',p:'salinas',cx:6,cz:52,rx:43,rz:14},
+ {r:'mar',p:'islote',cx:38,cz:32,rx:4.5,rz:3.5}
+];
+[-60,-30,0,30,60].forEach(a=>{const L=a===0?29:25;SH.push({r:'dedos',p:'dedos',cx:66+L*Math.cos(a*D),cz:-10+L*Math.sin(a*D),rx:a===0?11:9,rz:3.4,rot:a*D})});
+const SHW=[...SH.filter(s=>s.p!=='islote'),{r:'kor',p:'body',cx:2,cz:-2,rx:72,rz:58}];
+const ell=(x,z,s)=>{let dx=x-s.cx,dz=z-s.cz;if(s.rot){const c=Math.cos(s.rot),n=Math.sin(s.rot),a=dx*c+dz*n;dz=-dx*n+dz*c;dx=a}return (dx/s.rx)**2+(dz/s.rz)**2};
+const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz);t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-vx*t,z-az-vz*t)};
+function land(x,z,whole){
+  const n=fbm(x*.06+10,z*.06+3),n2=fbm(x*.18,z*.18);
+  let best=-7+n2*1.6,reg=null,tb=0;
+  for(const s of whole?SHW:SH){
+    const d=ell(x,z,s)+(n-.5)*.55;
+    if(d>=1)continue;
+    const t=1-d,r=Math.sqrt(Math.max(d,0));let top,edge;
+    switch(s.p){
+      case'corona':top=5+5*t+n2*4;edge=.07;break;
+      case'bosque':top=1.6+2.6*t+n2*2.4;edge=.25;break;
+      case'corazon':top=2+19*Math.pow(1-r,1.7)+n2*1.4;if(r<.13)top-=(1-r/.13)*7;edge=.22;break;
+      case'dedos':top=1.3+2*t+n2*1.8;edge=.25;break;
+      case'bahia':top=1.2+2.2*t+n2*1.6;edge=.22;break;
+      case'salinas':top=.9+n2*.35;edge=.12;break;
+      case'islote':top=1.4+3*t;edge=.3;break;
+      default:top=2+n2*2.2;edge=.3;
+    }
+    const h=-7+(top+7)*ss(0,edge,t);
+    if(h>best){best=h;reg=s.r;tb=t}
+  }
+  if(!whole){
+    const cl=Math.abs(x-(14+.35*(z+58)));
+    if(z>-76&&z<-40&&cl<3)best=Math.min(best,-3+cl*.3);
+    const bd=segD(x,z,-50,23,-22,21);
+    if(bd<8)best=Math.min(best,-2.2-(8-bd)*.25);
+  }
+  return [best,reg,tb];
+}
+const gy=(x,z)=>Math.max(land(x,z,false)[0],0);
+
+/* ---------- Colores ---------- */
+const C=h=>new THREE.Color(h);
+const PAL={corona:[C('#34383e'),C('#6e747c')],bosque:[C('#2c4f31'),C('#4f7d4a')],corazon:[C('#2a2422'),C('#4a3f3a')],dedos:[C('#8a7350'),C('#b39466')],bahia:[C('#55553a'),C('#7d7a52')],salinas:[C('#d9d4c6'),C('#f4f1e8')],mar:[C('#6d7466'),C('#8f9583')],kor:[C('#3a3634'),C('#5a5450')]};
+const K={sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),ember:C('#d0502c'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
+function col(o,h,reg,t,x,z,whole){
+  const n=fbm(x*.25,z*.25);
+  if(h<-.15){o.copy(K.deep).lerp(K.shal,ss(-6,-.3,h));return}
+  if(whole||!reg){o.copy(K.stone).lerp(K.stone2,n);if(reg==='corazon'&&t>.97)o.lerp(K.ember,.8);return}
+  const p=PAL[reg]||PAL.kor;o.copy(p[0]).lerp(p[1],n);
+  if(reg==='corazon'){if(h>13)o.lerp(K.ash,.45);if(t>.97)o.lerp(K.ember,.8)}
+  if(reg==='corona'&&h>11)o.lerp(K.peak,.5);
+  if(h<.8&&reg!=='corona'&&reg!=='salinas'&&reg!=='corazon')o.lerp(K.sand,.8);
+}
+
+/* ---------- Escena ---------- */
+const stage=$('#stage');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){$('#load').textContent='Este navegador no puede mostrar gráficos 3D (WebGL).';throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=C('#061a1d');scene.fog=new THREE.Fog('#061a1d',190,470);
+const ovD=()=>{const w=stage.clientWidth,h=stage.clientHeight,vw=w>760?w-$('#panel').offsetWidth:w;return 225*Math.max(1,Math.min(2.2,1.55/(vw/h)))};
+const camera=new THREE.PerspectiveCamera(45,1,.5,1400);
+camera.position.set(0,.67*ovD(),4+.74*ovD());
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,0,4);controls.enableDamping=true;controls.maxPolarAngle=1.36;controls.minDistance=16;controls.maxDistance=300;
+scene.add(new THREE.HemisphereLight('#bfe3ff','#16302e',1.1));
+const sun=new THREE.DirectionalLight('#ffd9b0',2.2);sun.position.set(-120,140,60);scene.add(sun);
+scene.add(new THREE.AmbientLight('#5d8a8a',.35));
+
+const S=200,SIZE=240;
+const geo=new THREE.PlaneGeometry(SIZE,SIZE,S,S);geo.rotateX(-Math.PI/2);
+const pos=geo.attributes.position,N=pos.count;
+const hW=new Float32Array(N),hB=new Float32Array(N),cW=new Float32Array(N*3),cB=new Float32Array(N*3);
+const tmp=new THREE.Color();
+for(let i=0;i<N;i++){
+  const x=pos.getX(i),z=pos.getZ(i);
+  let [h,r,t]=land(x,z,true);hW[i]=h;col(tmp,h,r,t,x,z,true);tmp.toArray(cW,i*3);
+  [h,r,t]=land(x,z,false);hB[i]=h;col(tmp,h,r,t,x,z,false);tmp.toArray(cB,i*3);
+  pos.setY(i,h);
+}
+const colors=new Float32Array(cB);
+geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+geo.computeVertexNormals();
+const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.92}));
+scene.add(terrain);
+
+/* Agua: más clara en el mar interior */
+const wc=document.createElement('canvas');wc.width=wc.height=512;
+{const g=wc.getContext('2d'),gr=g.createRadialGradient(256,256,0,256,256,256);
+ gr.addColorStop(0,'#3cb7ad');gr.addColorStop(.25,'#1f7f80');gr.addColorStop(.42,'#0d4146');gr.addColorStop(1,'#061a1d');g.fillStyle=gr;g.fillRect(0,0,512,512)}
+const wtex=new THREE.CanvasTexture(wc);wtex.colorSpace=THREE.SRGBColorSpace;
+const water=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshStandardMaterial({map:wtex,transparent:true,opacity:.8,roughness:.3,metalness:.1}));
+water.rotation.x=-Math.PI/2;scene.add(water);
+
+/* ---------- Objetos por era ---------- */
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.8,...o});
+const at=(m,x,y,z)=>{m.position.set(x,y,z);return m};
+const objs=[];
+const put=(g,eras,extra={})=>{scene.add(g);objs.push({g,eras,s:1,...extra});return g};
+let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* Bosque */
+const treeGeo=new THREE.ConeGeometry(.9,3.2,5);treeGeo.translate(0,1.6,0);
+const trees=[];
+for(let k=0;k<4000&&trees.length<800;k++){
+  const x=-100+rnd()*76,z=-46+rnd()*34;
+  if(Math.hypot(x+74,z+30)<6||Math.hypot(x+50,z+24)<5)continue;
+  const [h,r]=land(x,z,false);if(r==='bosque'&&h>1.3)trees.push([x,h,z,.7+rnd()*.8]);
+}
+const fmat=new THREE.MeshStandardMaterial({color:'#ffffff',flatShading:true,roughness:.9,transparent:true});
+const forest=new THREE.InstancedMesh(treeGeo,fmat,trees.length);
+{const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),pv=new THREE.Vector3();
+ trees.forEach((t,i)=>{pv.set(t[0],t[1]-.2,t[2]);sc.set(t[3],t[3]*(.8+rnd()*.6),t[3]);m4.compose(pv,q,sc);forest.setMatrixAt(i,m4);forest.setColorAt(i,tmp.set(rnd()<.25?'#a9bfb6':'#335f3c'))})}
+scene.add(forest);
+
+/* Árbol Primero: tronco retorcido, raíces, copa luminosa y motas de recuerdo */
+const motes=[];
+{const x=-74,z=-30,g=new THREE.Group(),bark=M('#d9e2de',{roughness:.6}),leaf=M('#9cc2b3',{emissive:'#2a6a5a',emissiveIntensity:.8});
+ const tube=(pts,r)=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),24,r,6),bark);
+ g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1,2.1,3,7),bark),0,1,0));
+ g.add(tube([[0,0,0],[.7,3,.3],[-.5,6,-.3],[.4,9,.4],[0,11,0]],1));
+ g.add(tube([[0,2,0],[-.6,5,.5],[.5,8,-.4],[-.2,10.5,.2]],.7));
+ for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;g.add(tube([[0,1.6,0],[Math.cos(a)*2.2,.7,Math.sin(a)*2.2],[Math.cos(a)*4.4,-.4,Math.sin(a)*4.4]],.35))}
+ for(let i=0;i<5;i++){const a=i/5*Math.PI*2,ex=Math.cos(a)*5,ez=Math.sin(a)*5;g.add(tube([[0,8,0],[ex*.45,10,ez*.45],[ex,11.4,ez]],.32));
+   for(let k=0;k<5;k++)g.add(at(new THREE.Mesh(new THREE.IcosahedronGeometry(1.3+rnd()*1.2,0),leaf),ex+(rnd()-.5)*3,11.8+rnd()*2.2,ez+(rnd()-.5)*3))}
+ for(let k=0;k<9;k++)g.add(at(new THREE.Mesh(new THREE.IcosahedronGeometry(1.9+rnd()*1.3,0),leaf),(rnd()-.5)*4.5,13+rnd()*2.6,(rnd()-.5)*4.5));
+ const mg=new THREE.SphereGeometry(.17,6,4),mm=new THREE.MeshBasicMaterial({color:'#e6fff6'});
+ for(let k=0;k<30;k++){const m=new THREE.Mesh(mg,mm);m.userData={a:rnd()*6.28,r:3+rnd()*6.5,y:2+rnd()*14,s:.15+rnd()*.45,p:rnd()*6};g.add(m);motes.push(m)}
+ g.add(at(new THREE.PointLight('#bff5e6',14,32,1.2),0,12,0));
+ g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
+
+/* Aldeas */
+function village(cx,cz,n,wall,roof,eras){
+  const g=new THREE.Group();
+  for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,r=1+rnd()*4.5,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,y=gy(x,z);
+    const h=new THREE.Group();h.add(at(new THREE.Mesh(new THREE.BoxGeometry(1.5,1.1,1.7),M(wall)),0,.55,0));
+    const rf=new THREE.Mesh(new THREE.ConeGeometry(1.25,.9,4),M(roof));rf.rotation.y=Math.PI/4;h.add(at(rf,0,1.55,0));
+    h.position.set(x-cx,y,z-cz);h.rotation.y=rnd()*3;g.add(h)}
+  g.position.set(cx,0,cz);return put(g,eras);
+}
+village(56,1,8,'#c9b48a','#6b4a35',[2,3]);
+village(72,-21,5,'#c9b48a','#6b4a35',[2,3]);
+village(-48,-22,4,'#7d8a70','#3f5a3c',[2,3]);
+
+/* Barcas de los Garfios */
+const boats=[];
+{const g=new THREE.Group(),hullM=M('#6b4a35'),sailM=new THREE.MeshStandardMaterial({color:'#efe6d2',side:THREE.DoubleSide,flatShading:true});
+ const sail=new THREE.Shape();sail.moveTo(0,0);sail.lineTo(0,2.4);sail.lineTo(1.5,0);sail.lineTo(0,0);
+ [[44,6],[42,-2],[47,12],[38,3],[49,-9]].forEach(([x,z],i)=>{if(land(x,z,false)[0]>-.4)return;
+   const b=new THREE.Group();const hull=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,3,8,1,false,0,Math.PI),hullM);hull.rotation.z=Math.PI/2;hull.rotation.y=Math.PI/2;hull.position.y=.35;b.add(hull);
+   b.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.8,4),hullM),0,1.6,0));
+   const s=new THREE.Mesh(new THREE.ShapeGeometry(sail),sailM);s.position.set(0,.5,0);s.rotation.y=Math.PI/2;b.add(s);
+   b.position.set(x,0,z);b.rotation.y=rnd()*6.28;b.userData.p=i*1.7;g.add(b);boats.push(b)});
+ put(g,[2,3])}
+
+/* Templo de la Brasa: plataforma, columnas, escalinata y brasero */
+const emberPts=new Float32Array(60*3);
+const templeLight=new THREE.PointLight('#ff8a55',0,26,1.2);
+let flame,templeEmbers;
+{const x=13,z=5,g=new THREE.Group(),st=M('#3d322c'),dk=M('#231b18'),ro=M('#5a3a2c');
+ g.add(at(new THREE.Mesh(new THREE.BoxGeometry(8,1,6),st),0,.5,0));
+ for(let i=0;i<4;i++)g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4,.3,.75),st),0,.85-i*.28,3.35+i*.7));
+ g.add(at(new THREE.Mesh(new THREE.BoxGeometry(7,3.4,1),dk),0,2.7,-2.3));
+ for(let i=0;i<6;i++)g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.32,.38,3,8),st),-3+i*1.2,2.5,2.2));
+ g.add(at(new THREE.Mesh(new THREE.BoxGeometry(8,.6,5.8),st),0,4.3,0));
+ const pr=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,8.4,3),ro);pr.rotation.z=Math.PI/2;pr.rotation.x=Math.PI/2;pr.scale.set(1,1,.55);g.add(at(pr,0,5.2,0));
+ g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.45,.9,10),dk),0,1.45,.9));
+ flame=new THREE.Group();
+ flame.add(new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),new THREE.MeshBasicMaterial({color:'#ff9a5c',transparent:true,opacity:.9})));
+ flame.add(new THREE.Mesh(new THREE.ConeGeometry(.28,1.1,7),new THREE.MeshBasicMaterial({color:'#fff0c8'})));
+ flame.position.set(0,2.75,.9);g.add(flame);
+ for(let i=0;i<60;i++){emberPts[i*3]=(Math.random()-.5)*.8;emberPts[i*3+1]=2+Math.random()*6;emberPts[i*3+2]=.9+(Math.random()-.5)*.8}
+ const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(emberPts,3));
+ g.add(new THREE.Points(eg,new THREE.PointsMaterial({color:'#ffb27a',size:.22,transparent:true,opacity:.85,depthWrite:false})));
+ templeEmbers=eg;
+ g.add(at(templeLight,0,3,2.6));
+ g.position.set(x,gy(x,z),z);g.rotation.y=.35;put(g,[2,3])}
+
+/* Faro de la Uña: torre torneada, linterna y haz giratorio */
+let beam;
+{const x=103,z=-10,g=new THREE.Group();
+ const prof=[[1.7,0],[1.55,.5],[1.15,1.1],[.9,6.4],[1.25,6.5],[1.25,6.8],[0,6.8]].map(([r,y])=>new THREE.Vector2(r,y));
+ g.add(new THREE.Mesh(new THREE.LatheGeometry(prof,14),M('#ece7dc',{flatShading:false})));
+ [2.2,4.4].forEach(y=>g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.07-(y-1.1)*.047,1.1-(y-1.1)*.047,.7,14),M('#a8473a',{flatShading:false})),0,y,0)));
+ g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,1.3,10),new THREE.MeshBasicMaterial({color:'#8ff2e2',transparent:true,opacity:.9})),0,7.45,0));
+ g.add(at(new THREE.Mesh(new THREE.ConeGeometry(1.05,1,10),M('#2f3236')),0,8.6,0));
+ const bg=new THREE.ConeGeometry(2.6,28,20,1,true);bg.translate(0,-14,0);bg.rotateZ(Math.PI/2);
+ beam=new THREE.Mesh(bg,new THREE.MeshBasicMaterial({color:'#9ff7ea',transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+ beam.position.y=7.45;g.add(beam);
+ g.add(at(new THREE.PointLight('#6fe0d0',40,40,1.2),0,7.6,0));
+ g.position.set(x,gy(x,z),z);put(g,[2,3])}
+
+/* Observatorio de las Cadenas: torre y cadena de espuma que sube hacia Thaal */
+const chain=[];
+{const x=-25,z=-55,g=new THREE.Group(),st=M('#4b4f55'),dk=M('#2f3236');
+ g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.4,2,8,8),st),0,4,0));
+ g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.1,.5,8),dk),0,8.2,0));
+ g.add(at(new THREE.Mesh(new THREE.ConeGeometry(1.6,2.4,8),dk),0,9.6,0));
+ const lm=new THREE.MeshStandardMaterial({color:'#e8f3f5',emissive:'#9fc6cf',emissiveIntensity:.35,transparent:true,opacity:.75,roughness:.4});
+ const lg=new THREE.TorusGeometry(.7,.16,6,14);
+ const p0=new THREE.Vector3(0,10.8,0),p1=new THREE.Vector3(14,34,-6);
+ for(let i=0;i<20;i++){const u=i/19,l=new THREE.Mesh(lg,lm);l.position.lerpVectors(p0,p1,u);l.position.x+=Math.sin(u*Math.PI)*2.5;
+   l.lookAt(p1.x,p1.y,p1.z);l.rotateZ(i%2?Math.PI/2:0);l.userData.u=u;g.add(l);chain.push(l)}
+ g.position.set(x,gy(x,z),z);put(g,[2,3])}
+
+/* Torre de Orvane: fuste torneado, rampa en espiral, corona de púas y ciudad alrededor */
+{const g=new THREE.Group(),iron=M('#3a3634',{metalness:.45,roughness:.55}),rust=M('#6b5a48',{metalness:.4}),bas=M('#7a6f58'),dome=M('#8a7a5c');
+ const prof=[[3.6,0],[3.2,1],[2.6,2],[2.4,8],[2.95,8.3],[2.95,8.8],[2.2,9.1],[2,16],[2.5,16.3],[2.5,16.8],[1.8,17.1],[1.6,23],[2.05,23.3],[.6,26.5],[.05,27]].map(([r,y])=>new THREE.Vector2(r,y));
+ g.add(new THREE.Mesh(new THREE.LatheGeometry(prof,10),iron));
+ const hel=[];for(let i=0;i<=90;i++){const u=i/90,a=u*Math.PI*6;hel.push(new THREE.Vector3(Math.cos(a)*(2.9-u*.8),1+u*21,Math.sin(a)*(2.9-u*.8)))}
+ g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hel),200,.22,5),rust));
+ for(let i=0;i<6;i++){const a=i/6*Math.PI*2;const sp=new THREE.Mesh(new THREE.ConeGeometry(.28,2.2,5),rust);sp.position.set(Math.cos(a)*1.7,24.4,Math.sin(a)*1.7);sp.rotation.z=-Math.cos(a)*.35;sp.rotation.x=Math.sin(a)*.35;g.add(sp)}
+ for(let i=0;i<18;i++){const a=rnd()*Math.PI*2,r=5.5+rnd()*6.5,h=1.5+rnd()*3,w=1.6+rnd()*1.2,b=new THREE.Group();
+   b.add(at(new THREE.Mesh(new THREE.BoxGeometry(w,h,w),bas),0,h/2,0));
+   if(rnd()<.4)b.add(at(new THREE.Mesh(new THREE.SphereGeometry(w*.5,8,5,0,Math.PI*2,0,Math.PI/2),dome),0,h,0));
+   b.position.set(Math.cos(a)*r,.2,Math.sin(a)*r*.75);b.rotation.y=rnd()*3;g.add(b)}
+ for(let i=0;i<4;i++){const a=i/4*Math.PI*2+.4,ar=new THREE.Mesh(new THREE.TorusGeometry(1.4,.3,6,12,Math.PI),bas);ar.position.set(Math.cos(a)*4.6,.2,Math.sin(a)*4.6*.75);ar.rotation.y=-a;g.add(ar)}
+ g.position.set(-50,-20.5,23);put(g,[2,3],{sink:[0,0,0,-20.5]})}
+
+/* Puerta de Sareth: dos columnas de cristales de sal y cristales flotantes */
+const crystals=[];
+{const x=-6,z=50,g=new THREE.Group(),salt=M('#f6f3ea',{roughness:.3,emissive:'#cfe3ea',emissiveIntensity:.18});
+ [-3,3].forEach(dx=>{g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,8.5,6),salt),dx,4.25,0));
+   for(let k=0;k<5;k++){const h=2+rnd()*4,c=new THREE.Mesh(new THREE.CylinderGeometry(.3,.4,h,6),salt),a=rnd()*6.28;c.position.set(dx+Math.cos(a)*.9,h/2,Math.sin(a)*.9);c.rotation.z=(rnd()-.5)*.5;c.rotation.x=(rnd()-.5)*.5;g.add(c)}
+   const tip=new THREE.Mesh(new THREE.ConeGeometry(.75,1.4,6),salt);g.add(at(tip,dx,9.2,0))});
+ for(let k=0;k<7;k++){const c=new THREE.Mesh(new THREE.OctahedronGeometry(.35+rnd()*.35,0),salt);c.userData={y:3+rnd()*6,p:rnd()*6};c.position.set((rnd()-.5)*4,c.userData.y,(rnd()-.5)*2);g.add(c);crystals.push(c)}
+ g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
+
+/* Espejo Blanco y Ojo de Kor */
+{const m=new THREE.Mesh(new THREE.CircleGeometry(7,40),M('#eaf6f8',{roughness:.08,metalness:.3,emissive:'#9cc8d4',emissiveIntensity:.3,flatShading:false}));
+ m.rotation.x=-Math.PI/2;m.position.set(25,gy(25,54)+.12,54);put(m,[1,2,3])}
+{const m=new THREE.Mesh(new THREE.CircleGeometry(3.6,32),M('#123c44',{roughness:.1,metalness:.2,flatShading:false}));
+ m.rotation.x=-Math.PI/2;m.position.set(-14,land(-14,-61,false)[0]+.15,-61);scene.add(m)}
+
+/* El corazón que late */
+const hc=land(0,-7,false)[0];
+const core=new THREE.Mesh(new THREE.SphereGeometry(3,16,12),new THREE.MeshStandardMaterial({color:'#2a0d05',emissive:'#ff5a2a',emissiveIntensity:2}));
+core.position.set(0,hc+.6,-7);scene.add(core);
+const heartLight=new THREE.PointLight('#ff6a3d',40,80,1.1);heartLight.position.set(0,hc+5,-7);scene.add(heartLight);
+
+/* Tormenta sobre la Corona Rota */
+const RN=900,rp=new Float32Array(RN*3);
+for(let i=0;i<RN;i++){rp[i*3]=-34+rnd()*68;rp[i*3+1]=rnd()*34;rp[i*3+2]=-76+rnd()*36}
+const rgeo=new THREE.BufferGeometry();rgeo.setAttribute('position',new THREE.BufferAttribute(rp,3));
+const rain=new THREE.Points(rgeo,new THREE.PointsMaterial({color:'#cfe6ec',size:.35,transparent:true,opacity:.55,depthWrite:false}));
+const clouds=new THREE.Group();
+for(let i=0;i<9;i++){const c=new THREE.Mesh(new THREE.IcosahedronGeometry(6+rnd()*5,1),new THREE.MeshStandardMaterial({color:'#7d8a90',transparent:true,opacity:.32,flatShading:true,depthWrite:false}));c.scale.y=.35;c.position.set(-30+rnd()*60,32+rnd()*6,-72+rnd()*28);clouds.add(c)}
+const storm=new THREE.Group();storm.add(rain,clouds);put(storm,[1,2,3]);
+const bolt=new THREE.PointLight('#d8ecff',0,160,1);bolt.position.set(0,40,-58);scene.add(bolt);
+
+/* Ruta de Nimae */
+const rpts=[],stopIdx=[];
+STOPS.forEach((s,i)=>{stopIdx.push(rpts.length);if(i===STOPS.length-1){rpts.push(new THREE.Vector3(s.x,gy(s.x,s.z)+1.4,s.z));return}
+  const b=STOPS[i+1];for(let k=0;k<40;k++){const u=k/40,x=s.x+(b.x-s.x)*u,z=s.z+(b.z-s.z)*u;rpts.push(new THREE.Vector3(x,gy(x,z)+1.4,z))}});
+const route=new THREE.Line(new THREE.BufferGeometry().setFromPoints(rpts),new THREE.LineDashedMaterial({color:'#ff7a4d',dashSize:1.6,gapSize:1.1}));
+route.computeLineDistances();scene.add(route);
+const nimae=new THREE.Group();
+nimae.add(new THREE.Mesh(new THREE.SphereGeometry(.9,12,10),new THREE.MeshBasicMaterial({color:'#ffd2b8'})),new THREE.PointLight('#ffb48a',14,18,1.2));
+scene.add(nimae);
+let nimU=0,nimGoal=null;
+
+/* ---------- Etiquetas ---------- */
+const LB=[];
+const mk=(txt,kind,p,eras,fn)=>{const b=document.createElement('button');b.className='lbl'+(kind==='reg'?' reg':'');b.textContent=txt;b.addEventListener('click',fn);$('#labels').append(b);const o={el:b,pos:p,eras,kind};LB.push(o);return o};
+REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>openReg(r.id))});
+mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
+PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
+let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if(o)o.el.classList.add('on')};
+
+/* ---------- Cámara ---------- */
+let fl=null;
+const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+function fly(x,y,z,dist){
+  const az=Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
+  fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:1.7};
+}
+controls.addEventListener('start',()=>{fl=null});
+
+/* ---------- Ficha ---------- */
+const pc=$('#pc');
+const dot=c=>`<i class="dot" style="background:${c}"></i>`;
+let tour=-1;
+function home(){
+  tour=-1;sel(null);
+  pc.innerHTML=`<p class="kick">Era actual: ${ERAS[era].n}</p><h2>Vael'mar</h2><p>Un archipiélago hecho con el cuerpo de un dios muerto: cada isla es un fragmento del titán Kor, y el mar que las rodea son las lágrimas de Ondria, la diosa que lo amó.</p>${era===0?'<p class="note">En esta era Kor todavía está entero: las regiones aún no existen como islas.</p>':''}<h3>Regiones</h3><ul class="rl">${REG.map(r=>`<li><button data-reg="${r.id}">${dot(r.c)}<span><b>${r.n}</b><small>${r.parte}</small></span></button></li>`).join('')}</ul><p class="note" style="margin-top:1.2em">Textos tomados de la biblia del mundo. El relieve y los modelos son provisionales.</p>`;
+}
+function openEra(){tour=-1;sel(null);pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">Era ${era+1} de 4 · ${ERAS[era].d}</p><h2>${ERAS[era].n}</h2><p class="lg">${ERAS[era].t}</p>`;showPanel()}
+function openReg(id){
+  tour=-1;sel(null);const r=REG.find(q=>q.id===id);
+  pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
+  fly(r.x,id==='corazon'?6:1,r.z,id==='mar'?150:id==='corazon'?90:80);showPanel();
+}
+function openPl(id){
+  tour=-1;const p=PL.find(q=>q.id===id),r=REG.find(q=>q.id===p.r);sel(p.lb);
+  pc.innerHTML=`<button class="back" data-reg="${r.id}">← ${r.n}</button><p class="kick">${dot(r.c)}${r.n}</p><h2>${p.n}</h2><p class="lg">${p.l}</p>${p.e.includes(era)?'':'<p class="note">En la era que estás viendo este lugar todavía no existe o ya desapareció.</p>'}`;
+  fly(p.x,gy(p.x,p.z)+2,p.z,36);showPanel();
+}
+function stop(i){
+  if(i<0||i>=STOPS.length)return;tour=i;if(era!==3)setEra(3);
+  const s=STOPS[i],r=REG.find(q=>q.id===s.r);sel(s.lb);
+  pc.innerHTML=`<p class="kick">Ruta de Nimae · parada ${i+1} de ${STOPS.length}</p><h2>${s.n}</h2><p class="kick" style="margin-bottom:.8em!important">${dot(r.c)}${r.n}</p><p class="lg">${s.t}</p><div class="tn"><button class="btn" data-tour="${i-1}"${i?'':' disabled'}>Anterior</button><button class="btn pri" data-tour="${i+1}"${i<STOPS.length-1?'':' disabled'}>Siguiente</button></div><button class="back" data-go="home">Salir del recorrido</button>`;
+  nimGoal=stopIdx[i];fly(s.x,gy(s.x,s.z)+2,s.z,42);showPanel();
+}
+const showPanel=()=>document.body.classList.remove('pmin');
+pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.reg)openReg(b.dataset.reg);else if(b.dataset.pl)openPl(b.dataset.pl);else if(b.dataset.tour)stop(+b.dataset.tour);else if(b.dataset.go){home();nimGoal=null}});
+$('#tog').addEventListener('click',()=>{const m=document.body.classList.toggle('pmin');$('#tog').textContent=m?'Mostrar ficha':'Ocultar ficha'});
+$('#bt-tour').addEventListener('click',()=>stop(0));
+$('#bt-home').addEventListener('click',()=>{home();nimGoal=null;fly(0,0,4,ovD())});
+addEventListener('keydown',e=>{if(e.key==='Escape'){home();nimGoal=null}else if(tour>=0&&e.key==='ArrowRight')stop(tour+1);else if(tour>=0&&e.key==='ArrowLeft')stop(tour-1)});
+
+/* Clic en una isla */
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(d>6)return;
+  const rc=renderer.domElement.getBoundingClientRect();mv.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);
+  ray.setFromCamera(mv,camera);const hit=ray.intersectObject(terrain)[0];if(!hit||hit.point.y<.1)return;
+  if(era===0){openEra();return}
+  const reg=land(hit.point.x,hit.point.z,false)[1];if(reg&&reg!=='mar')openReg(reg);
+});
+
+/* ---------- Eras ---------- */
+let era=3,tr=null;
+$('#eb').innerHTML=ERAS.map((e,i)=>`<button data-era="${i}" aria-pressed="false"><b>${e.n}</b><small>${e.d}</small></button>`).join('');
+$('#eb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setEra(+b.dataset.era,true)});
+function setEra(i,fromUser){
+  if(i!==era){
+    const from=new Float32Array(N);for(let k=0;k<N;k++)from[k]=pos.getY(k);
+    tr={t:0,from,fromC:new Float32Array(colors),toH:i===0?hW:hB,toC:i===0?cW:cB};
+  }
+  era=i;
+  document.querySelectorAll('#eb button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.era===i)));
+  $('#et').textContent=ERAS[i].t;
+  if(fromUser){tour=-1;nimGoal=null;if(selLb&&!selLb.eras.includes(i))sel(null);openEra();fly(0,0,4,ovD())}
+}
+setEra(3);
+
+/* ---------- Sonido ambiente (Web Audio, sintetizado) ---------- */
+let AC=null,snd=null,sndOn=false,prevPh=0;
+function noiseBuf(sec,brown){const len=AC.sampleRate*sec,b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.5}else d[i]=w}return b}
+function loopSrc(buf){const s=AC.createBufferSource();s.buffer=buf;s.loop=true;s.start();return s}
+function audioInit(){
+  AC=new (window.AudioContext||window.webkitAudioContext)();
+  const master=AC.createGain();master.gain.value=0;master.connect(AC.destination);
+  const seaF=AC.createBiquadFilter();seaF.type='lowpass';seaF.frequency.value=520;const seaG=AC.createGain();seaG.gain.value=.4;
+  loopSrc(noiseBuf(6,true)).connect(seaF).connect(seaG).connect(master);
+  const wF=AC.createBiquadFilter();wF.type='bandpass';wF.frequency.value=700;wF.Q.value=1.1;const wG=AC.createGain();wG.gain.value=.03;
+  loopSrc(noiseBuf(5,false)).connect(wF).connect(wG).connect(master);
+  const tB=noiseBuf(3,true);
+  snd={master,seaG,seaF,wF,wG,tB};
+}
+function thump(t,f,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(snd.master);o.start(t);o.stop(t+.45)}
+let heartVol=.5;
+function heartSound(P,a){const t=AC.currentTime+.02,v=Math.max(.02,heartVol*a);thump(t,58,v);thump(t+.16*P,50,v*.65)}
+function thunder(){const t=AC.currentTime+.3+Math.random()*.9,s=AC.createBufferSource();s.buffer=snd.tB;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();
+  const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(snd.master);s.start(t);s.stop(t+3)}
+const CORONA=new THREE.Vector3(0,8,-58),HEART=new THREE.Vector3(0,15,-7);
+function mix(tt){
+  const T=AC.currentTime,zoom=camera.position.distanceTo(controls.target),near=Math.max(.35,Math.min(1,1.6-zoom/120));
+  snd.seaG.gain.setTargetAtTime((.28+.14*Math.sin(tt*.55)+.06*Math.sin(tt*1.7))*(.7+.3*near),T,.3);
+  snd.seaF.frequency.setTargetAtTime(420+180*Math.sin(tt*.55),T,.3);
+  const dc=controls.target.distanceTo(CORONA),storm=era>0?Math.max(0,1-dc/80):0;
+  snd.wG.gain.setTargetAtTime(.025+.22*storm*near,T,.4);
+  snd.wF.frequency.setTargetAtTime(520+320*Math.sin(tt*.31)+200*Math.sin(tt*.9),T,.4);
+  heartVol=(.15+.85*Math.max(0,1-controls.target.distanceTo(HEART)/90))*(.55+.45*near);
+}
+$('#bt-snd').addEventListener('click',async()=>{
+  try{if(!AC)audioInit();await AC.resume();sndOn=!sndOn;snd.master.gain.setTargetAtTime(sndOn?.85:0,AC.currentTime,.25);
+    $('#bt-snd').textContent=sndOn?'Silenciar':'Activar sonido';$('#bt-snd').setAttribute('aria-pressed',String(sndOn))}
+  catch(e){$('#bt-snd').textContent='Sonido no disponible';$('#bt-snd').disabled=true}
+});
+
+/* ---------- Bucle ---------- */
+const v=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
+  if(w>760)camera.setViewOffset(w,h,Math.round($('#panel').offsetWidth/2),0,w,h);else camera.setViewOffset(w,h,0,Math.round(h*.17),w,h);
+  camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);resize();
+renderer.setAnimationLoop(()=>{
+  const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+  if(tr){tr.t=Math.min(1,tr.t+dt/(reduce?.01:1.8));const k=ease(tr.t);
+    for(let i=0;i<N;i++){pos.setY(i,tr.from[i]+(tr.toH[i]-tr.from[i])*k);const j=i*3;colors[j]=tr.fromC[j]+(tr.toC[j]-tr.fromC[j])*k;colors[j+1]=tr.fromC[j+1]+(tr.toC[j+1]-tr.fromC[j+1])*k;colors[j+2]=tr.fromC[j+2]+(tr.toC[j+2]-tr.fromC[j+2])*k}
+    pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();if(tr.t>=1)tr=null}
+  const settled=!tr||tr.t>.5;
+  for(const o of objs){const want=o.eras.includes(era)&&settled?1:0;o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
+    if(o.sink){o.g.position.y+=(o.sink[era]-o.g.position.y)*Math.min(1,dt*(reduce?60:1.5))}}
+  const fw=era>=1&&settled?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
+  templeLight.intensity=12+Math.random()*3;
+  const tt=now*.001;
+  for(const m of motes){const u=m.userData;u.a+=dt*u.s;m.position.set(Math.cos(u.a)*u.r,u.y+Math.sin(tt*1.3+u.p)*.6,Math.sin(u.a)*u.r)}
+  for(const bo of boats){bo.position.y=Math.sin(tt*1.4+bo.userData.p)*.12;bo.rotation.z=Math.sin(tt*1.1+bo.userData.p)*.06}
+  if(flame)flame.scale.set(1,1+Math.sin(tt*17)*.08+Math.random()*.08,1);
+  for(let i=0;i<60;i++){emberPts[i*3+1]+=dt*(1.2+(i%5)*.3);emberPts[i*3]+=Math.sin(tt*2+i)*dt*.3;if(emberPts[i*3+1]>9){emberPts[i*3+1]=2.6;emberPts[i*3]=(Math.random()-.5)*.6}}
+  templeEmbers.attributes.position.needsUpdate=true;
+  if(!reduce)beam.rotation.y+=dt*.9;
+  for(const c of chain)c.scale.setScalar(1+.14*Math.sin(tt*2.2-c.userData.u*9));
+  for(const c of crystals){c.position.y=c.userData.y+Math.sin(tt+c.userData.p)*.4;c.rotation.y+=dt*.5}
+  if(snd&&sndOn)mix(tt);
+  // latido
+  bt+=dt;const P=beatP[era],ph=(bt%P)/P,a=beatA[era];
+  const g=x=>Math.exp(-x*x*196),b=g(ph)+.6*g(ph-.16)+g(ph-1);
+  if(snd&&sndOn&&ph<prevPh)heartSound(P,a);prevPh=ph;
+  heartLight.intensity=25+110*b*a;core.material.emissiveIntensity=1+3*b*a;core.scale.setScalar(1+.14*b*a);
+  // tormenta
+  if(storm.visible){for(let i=0;i<RN;i++){rp[i*3+1]-=dt*28;if(rp[i*3+1]<0)rp[i*3+1]=34}rgeo.attributes.position.needsUpdate=true;clouds.rotation.y+=dt*.02}
+  if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else bolt.intensity=0;
+  water.position.y=Math.sin(now*.0006)*.08;
+  // ruta
+  route.visible=era===3;nimae.visible=era===3;
+  if(nimae.visible){const L=rpts.length-1;
+    if(nimGoal!==null){nimU+=(nimGoal-nimU)*Math.min(1,dt*1.6)}else{nimU=(nimU+dt*3)%L}
+    const i0=Math.floor(nimU),f=nimU-i0;nimae.position.lerpVectors(rpts[Math.min(i0,L)],rpts[Math.min(i0+1,L)],f);nimae.position.y+=.6+Math.sin(now*.004)*.25}
+  if(fl){fl.t=Math.min(1,fl.t+dt/fl.dur);const k=ease(fl.t);camera.position.lerpVectors(fl.p0,fl.p1,k);controls.target.lerpVectors(fl.t0,fl.t1,k);if(fl.t>=1)fl=null}
+  controls.update();
+  renderer.render(scene,camera);
+  // etiquetas
+  const w=stage.clientWidth,h=stage.clientHeight;
+  for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
+    if(l.kind==='pl'&&d>150&&l!==selLb)vis=false;if(l.kind==='reg'&&d<48)vis=false;
+    if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else l.el.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*h}px) translate(-50%,-100%)`}
+    l.el.style.display=vis?'block':'none'}
+});
+home();
+window.__vael=true;
+requestAnimationFrame(()=>$('#load').classList.add('off'));
+}
+</script>
+</body>
+</html>
