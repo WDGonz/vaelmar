@@ -228,6 +228,9 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 {
 const $=s=>document.querySelector(s);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Nivel de calidad: puntero grueso, pantalla angosta o pocos núcleos. Solo afecta
+   a píxeles y a cuántas partículas se dibujan, nunca a la posición del mundo. */
+const QL=matchMedia('(pointer:coarse)').matches||matchMedia('(max-width:760px)').matches||(navigator.hardwareConcurrency||8)<=4;
 
 /* ---------- Datos del mundo (de la biblia de Vael'mar) ---------- */
 const REG=[
@@ -357,8 +360,12 @@ function col(o,h,reg,t,x,z,whole){
 /* ---------- Escena ---------- */
 const stage=$('#stage');
 let renderer;
-try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){$('#load').textContent='Este navegador no puede mostrar gráficos 3D (WebGL).';throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch(e){$('#load').textContent='Este navegador no puede mostrar gráficos 3D (WebGL).';throw e}
+/* DPR adaptativo: tope según equipo y el bucle lo baja si el frame se pasa de tiempo.
+   setPixelRatio no altera el tamaño CSS del canvas. */
+const DPR_CAP=QL?1.4:Math.min(devicePixelRatio,2);
+let dpr=DPR_CAP,qema=16.7,qcool=0,af=0;
+renderer.setPixelRatio(dpr);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 stage.prepend(renderer.domElement);
 const SKY={top:'#04141c',hor:'#0c3a3f',bot:'#03100f'};
@@ -378,7 +385,7 @@ const ec=document.createElement('canvas');ec.width=256;ec.height=128;
  const sr=new THREE.Vector3(-120,140,60).normalize();
  const su=(Math.atan2(sr.z,sr.x)/(2*Math.PI)+.5)*256;
  const sv=(1-(Math.asin(sr.y)/Math.PI+.5))*128;
- const sg=g.createRadialGradient(su,sv,0,su,sv,62);
+ const sg=g.createRadialGradient(su,sv,0,su,sv,34);
  sg.addColorStop(0,'rgba(255,186,140,.45)');sg.addColorStop(.45,'rgba(255,150,110,.14)');sg.addColorStop(1,'rgba(255,150,110,0)');
  g.fillStyle=sg;g.fillRect(0,0,256,128)}
 const envTex=new THREE.CanvasTexture(ec);
@@ -395,7 +402,7 @@ sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
  for(let i=0;i<SN;i++){const u=Math.random()*Math.PI*2,v=Math.acos(Math.random()*.9+.08),y=Math.cos(v),rr=Math.sin(v);
    sp[i*3]=Math.cos(u)*rr*850;sp[i*3+1]=y*850;sp[i*3+2]=Math.sin(u)*rr*850}
  const stg=new THREE.BufferGeometry();stg.setAttribute('position',new THREE.BufferAttribute(sp,3));
- scene.add(new THREE.Points(stg,new THREE.PointsMaterial({color:'#e8f2ff',size:1.6,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false,fog:false})))}
+ scene.add(new THREE.Points(stg,new THREE.PointsMaterial({color:'#e8f2ff',size:2.2,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false,fog:false})))}
 const ovD=()=>{const w=stage.clientWidth,h=stage.clientHeight,vw=w>760?w-$('#panel').offsetWidth:w;return 225*Math.max(1,Math.min(2.2,1.55/(vw/h)))};
 const camera=new THREE.PerspectiveCamera(45,1,.5,1400);
 camera.position.set(0,.67*ovD(),4+.74*ovD());
@@ -440,12 +447,14 @@ terrainMat.onBeforeCompile=sh=>{
 const terrain=new THREE.Mesh(geo,terrainMat);
 scene.add(terrain);
 
-/* Agua: más clara en el mar interior */
+/* Agua: más clara en el mar interior. El plano es grande (1200) para que su borde
+   caiga más allá del alcance de la niebla (470) y no se recorte contra el cielo;
+   los topes del degradado se reescalan para que el mar interior mida lo mismo. */
 const wc=document.createElement('canvas');wc.width=wc.height=512;
 {const g=wc.getContext('2d'),gr=g.createRadialGradient(256,256,0,256,256,256);
- gr.addColorStop(0,'#3cb7ad');gr.addColorStop(.25,'#1f7f80');gr.addColorStop(.42,'#0d4146');gr.addColorStop(1,'#061a1d');g.fillStyle=gr;g.fillRect(0,0,512,512)}
+ gr.addColorStop(0,'#3cb7ad');gr.addColorStop(.125,'#1f7f80');gr.addColorStop(.21,'#0d4146');gr.addColorStop(1,'#061a1d');g.fillStyle=gr;g.fillRect(0,0,512,512)}
 const wtex=new THREE.CanvasTexture(wc);wtex.colorSpace=THREE.SRGBColorSpace;
-const water=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshStandardMaterial({map:wtex,transparent:true,opacity:.8,roughness:.3,metalness:.1}));
+const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshStandardMaterial({map:wtex,transparent:true,opacity:.8,roughness:.3,metalness:.1}));
 water.rotation.x=-Math.PI/2;scene.add(water);
 /* Brillos de la superficie: textura de destellos que se desliza despacio */
 const sc=document.createElement('canvas');sc.width=sc.height=256;
@@ -455,8 +464,8 @@ const sc=document.createElement('canvas');sc.width=sc.height=256;
   for(const dx of[-256,0,256])for(const dy of[-256,0,256]){const cx=x+dx,cy=y+dy;if(cx<-w||cx>256+w||cy<-w||cy>256+w)continue;
    const gr=g.createRadialGradient(cx,cy,0,cx,cy,w);gr.addColorStop(0,`rgba(180,245,235,${a})`);gr.addColorStop(1,'rgba(180,245,235,0)');
    g.save();g.translate(cx,cy);g.scale(1,h/w);g.translate(-cx,-cy);g.fillStyle=gr;g.fillRect(cx-w,cy-w,w*2,w*2);g.restore()}}}
-const stx=new THREE.CanvasTexture(sc);stx.wrapS=stx.wrapT=THREE.RepeatWrapping;stx.repeat.set(10,10);stx.colorSpace=THREE.SRGBColorSpace;
-const glint=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshBasicMaterial({map:stx,transparent:true,opacity:.22,blending:THREE.AdditiveBlending,depthWrite:false}));
+const stx=new THREE.CanvasTexture(sc);stx.wrapS=stx.wrapT=THREE.RepeatWrapping;stx.repeat.set(20,20);stx.colorSpace=THREE.SRGBColorSpace;
+const glint=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshBasicMaterial({map:stx,transparent:true,opacity:.22,blending:THREE.AdditiveBlending,depthWrite:false}));
 glint.rotation.x=-Math.PI/2;glint.position.y=.1;scene.add(glint);
 
 /* ---------- Objetos por era ---------- */
