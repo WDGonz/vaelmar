@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vael'mar: mapa 3D</title>
 <meta name="claude:search" content="Mapa 3D interactivo del archipiélago mítico de Vael'mar, un mundo de fantasía formado por el cuerpo de un titán caído. Se gira y acerca la cámara, se cambia entre cuatro eras, se abren las leyendas de cada lugar y se sigue la ruta de la heroína Nimae. Escena low-poly nocturna con mar turquesa, un volcán que late y tormentas, al estilo de un mapa de fantasía o un juego de exploración.">
+<meta name="description" content="Mapa 3D interactivo de Vael'mar, un archipiélago mítico formado por el cuerpo de un titán caído. Cambia de era, abre las leyendas y sigue la ruta de Nimae.">
+<meta name="theme-color" content="#061a1d">
+<meta property="og:title" content="Vael'mar: mapa 3D">
+<meta property="og:description" content="El archipiélago del titán caído, en 3D: cuatro eras, quince lugares con leyenda y la ruta de la heroína Nimae.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23061a1d'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ff7a4d'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%234fc1b5' stroke-width='2' opacity='.7'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -21,6 +27,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Alegreya Sans
 h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;margin:0;line-height:1.08}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+p{text-wrap:pretty}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes beat{0%,100%{transform:scale(1);opacity:.7}6%{transform:scale(1.55);opacity:1}14%{transform:scale(1.1)}22%{transform:scale(1.4);opacity:1}50%{transform:scale(1);opacity:.7}}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(255,122,77,.7),0 0 10px var(--ember)}100%{box-shadow:0 0 0 12px rgba(255,122,77,0),0 0 10px var(--ember)}}
+@keyframes eq{0%,100%{height:3px}50%{height:12px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -29,7 +41,9 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 <style>
 #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#0f4448,#061a1d 70%)}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#stage canvas{cursor:grab}#stage canvas:active{cursor:grabbing}#stage canvas.pt{cursor:pointer}
+#stage::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(2,10,12,.6) 100%)}
+#labels{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
 .lbl{position:absolute;left:0;top:0;pointer-events:auto;background:none;border:0;padding:6px 8px;font-size:14px;line-height:1.1;color:var(--ink);text-shadow:0 1px 2px #000,0 0 10px rgba(0,0,0,.9);white-space:nowrap;display:none}
 .lbl::after{content:'';display:block;width:7px;height:7px;margin:4px auto 0;border-radius:50%;background:var(--salt);box-shadow:0 0 8px var(--salt)}
 .lbl.reg{font:19px/1.1 Marcellus,Georgia,serif;color:var(--salt)}
@@ -41,7 +55,7 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 
 <style>
 .box{position:fixed;z-index:2;border-radius:14px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--line)}
-#top{left:16px;top:16px;max-width:390px;padding:16px 18px}
+#top{left:16px;top:16px;width:400px;max-width:calc(100vw - 32px);padding:16px 18px}
 #top h1{font-size:clamp(30px,4vw,44px);color:var(--salt)}
 #top p{margin:.35em 0 0;color:var(--mut);font-size:15px}
 #top .hint{font-size:13px}
@@ -54,8 +68,8 @@ button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
 <header id="top" class="box">
   <h1>Vael'mar</h1>
   <p>El archipiélago del titán caído</p>
-  <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><button class="btn" id="bt-snd" aria-pressed="false">Activar sonido</button></div>
-  <p class="hint">Arrastra para girar, usa la rueda o pellizca para acercarte, y toca un nombre o una isla. Con sonido: mar, viento, truenos y el latido, que suena más fuerte cerca del volcán. Prototipo: relieve generado por código.</p>
+  <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><button class="btn" id="bt-snd" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="snd-t">Sonido</span></button></div>
+  <details class="help"><summary>Cómo se usa</summary><p>Arrastra para girar, usa la rueda o pellizca para acercarte, y toca un nombre o una isla. Con sonido: mar, viento, truenos y el latido, que suena más fuerte cerca del volcán.</p><p>Teclado: <kbd>1</kbd> a <kbd>4</kbd> cambian de era, <kbd>←</kbd> y <kbd>→</kbd> recorren la ruta, <kbd>Esc</kbd> vuelve al inicio.</p><p>Prototipo: el relieve se genera por código.</p></details>
 </header>
 
 <style>
@@ -88,7 +102,8 @@ dt{color:var(--mut);font-size:14px;padding-top:2px}dd{margin:0}
 .av.big{width:min(190px,62%);height:auto;aspect-ratio:1;margin:6px auto 14px}
 .pbtn{margin-top:1em}
 </style>
-<aside id="panel" class="box" aria-live="polite">
+<div class="sr" id="sr" role="status" aria-live="polite"></div>
+<aside id="panel" class="box" aria-label="Ficha">
   <button id="tog" class="btn">Ocultar ficha</button>
   <div id="pc"></div>
 </aside>
@@ -105,9 +120,9 @@ dt{color:var(--mut);font-size:14px;padding-top:2px}dd{margin:0}
 #load{position:fixed;inset:0;display:grid;place-items:center;z-index:5;background:var(--bg);font:22px Marcellus,Georgia,serif;color:var(--salt);text-align:center;padding:24px;transition:opacity .7s}
 #load.off{opacity:0;pointer-events:none}
 @media (max-width:760px){
-  #top{left:8px;right:8px;top:8px;max-width:none;padding:10px 12px}
+  #top{left:8px;right:8px;top:8px;width:auto;max-width:none;padding:10px 12px}
   #top h1{font-size:28px}
-  #top .hint,#top>p:first-of-type{display:none}
+  #top>p:first-of-type{display:none}
   .acts{margin-top:8px}
   #eras{left:8px;right:8px;bottom:calc(40vh + 16px);padding:8px}
   .eb small,#et{display:none}
@@ -122,11 +137,84 @@ dt{color:var(--mut);font-size:14px;padding-top:2px}dd{margin:0}
   body.pmin #eras{bottom:72px}
 }
 </style>
+<style>
+/* REFINAMIENTO: estados, transiciones y una sola entrada orquestada */
+.box{transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
+body:not(.ready) .box{opacity:0;transform:translateY(10px)}
+#top{transition-delay:.15s}#panel{transition-delay:.35s}#eras{transition-delay:.6s}
+#load .ld{display:grid;justify-items:center;gap:22px}
+#load .ld i{width:18px;height:18px;border-radius:50%;background:var(--ember);box-shadow:0 0 28px 6px rgba(255,122,77,.5);animation:beat 1.6s ease-in-out infinite}
+
+/* tarjeta de título */
+#load.off{visibility:hidden;transition:opacity .7s,visibility 0s .7s}
+.btn{padding:0 13px;transition:border-color .15s,background .15s,transform .12s,box-shadow .2s}
+.btn:hover{background:rgba(255,255,255,.1)}
+.btn:active{transform:scale(.97)}
+.btn.pri:hover{background:#ff8d65;border-color:#ff8d65;box-shadow:0 0 0 4px rgba(255,122,77,.18)}
+.btn[disabled]{pointer-events:none}
+.btn[aria-pressed=true]{border-color:var(--ember)}
+.eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-right:8px;vertical-align:-1px}
+.eq i{width:2px;height:4px;border-radius:1px;background:currentColor;opacity:.6}
+.eq i:nth-child(2){height:8px}.eq i:nth-child(3){height:5px}
+[aria-pressed=true] .eq i{background:var(--ember);opacity:1;animation:eq 1s ease-in-out infinite}
+[aria-pressed=true] .eq i:nth-child(2){animation-delay:-.4s}
+[aria-pressed=true] .eq i:nth-child(3){animation-delay:-.75s}
+.help{margin-top:10px;color:var(--mut)}
+.help summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-size:14px;border-radius:6px}
+.help summary::-webkit-details-marker{display:none}
+.help summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s}
+.help[open] summary::before{transform:rotate(45deg)}
+.help summary:hover{color:var(--ink)}
+.help summary:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+#top .help p{margin:.4em 0 0;font-size:14px}
+.help kbd{font:inherit;font-size:12px;padding:0 5px;border:1px solid var(--line);border-radius:5px;background:rgba(255,255,255,.06);color:var(--ink)}
+
+/* ficha */
+#panel::before{content:'';position:absolute;left:20px;right:20px;top:0;height:2px;border-radius:0 0 2px 2px;background:var(--acc,rgba(243,239,228,.3));transition:background .5s;z-index:1}
+#pc>*{animation:rise .4s cubic-bezier(.2,.7,.2,1) both}
+#pc>:nth-child(2){animation-delay:.04s}#pc>:nth-child(3){animation-delay:.08s}#pc>:nth-child(4){animation-delay:.12s}
+#pc>:nth-child(5){animation-delay:.16s}#pc>:nth-child(6){animation-delay:.2s}#pc>:nth-child(n+7){animation-delay:.24s}
+#pc h2:focus{outline:none}
+.rl button,.pl button,.cg button{transition:border-color .15s,background .15s,transform .12s}
+.rl button:hover,.pl button:hover,.cg button:hover{background:rgba(255,255,255,.08)}
+.rl button:active,.pl button:active,.cg button:active{transform:scale(.985)}
+.av{transition:box-shadow .2s}
+.cg button:hover .av{box-shadow:0 0 0 2px var(--ember),0 6px 18px rgba(0,0,0,.35)}
+.back{transition:color .15s}
+.tn{flex-wrap:wrap}
+.seg{display:flex;gap:4px;margin:0 0 1em}
+.seg i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.14);transition:background .3s}
+.seg i.d{background:var(--ember)}
+
+/* eras como línea de tiempo */
+.eb button{position:relative;transition:border-color .2s,background .2s,transform .12s}
+.eb button:active{transform:scale(.98)}
+.eb button::after{content:'';position:absolute;right:9px;top:9px;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--mut);opacity:.6;transition:background .3s,border-color .3s,box-shadow .3s}
+.eb button.past::after{background:var(--mut);opacity:.5}
+.eb button[aria-pressed=true]::after{background:var(--ember);border-color:var(--ember);opacity:1;box-shadow:0 0 8px var(--ember)}
+#et{display:flex;gap:10px;align-items:flex-start;min-height:3em}
+#et .pulse{flex:none;width:9px;height:9px;margin-top:.5em;border-radius:50%;background:var(--ember);box-shadow:0 0 10px var(--ember);animation:beat var(--p,1.5s) ease-in-out infinite}
+#et .tx{animation:rise .5s both}
+
+/* etiquetas del mapa */
+.lbl{transition:opacity .25s,color .15s}
+.lbl.cl{opacity:0;pointer-events:none}
+.lbl.hov{color:var(--ember)}
+.lbl.on::after{animation:ping 1.8s ease-out infinite}
+@media (max-width:760px){
+  #et,.eb button::after,.help p:nth-of-type(2){display:none}
+  .acts{gap:6px}
+  .btn{padding:0 10px;font-size:14px}
+  .eq{margin-right:6px}
+  .help{margin-top:2px}
+  .help summary{min-height:28px}
+}
+</style>
 <nav id="eras" class="box" aria-label="Eras">
   <div class="eb" id="eb"></div>
   <p id="et"></p>
 </nav>
-<div id="load">Levantando el archipiélago…</div>
+<div id="load" role="status"><div class="ld"><i></i><span>Levantando el archipiélago…</span></div></div>
 
 <script>
 setTimeout(()=>{if(!window.__vael){const l=document.getElementById('load');l.textContent='No se pudo iniciar el mapa 3D. Revisa la conexión o prueba en otro navegador.'}},15000);
@@ -306,6 +394,17 @@ const wc=document.createElement('canvas');wc.width=wc.height=512;
 const wtex=new THREE.CanvasTexture(wc);wtex.colorSpace=THREE.SRGBColorSpace;
 const water=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshStandardMaterial({map:wtex,transparent:true,opacity:.8,roughness:.3,metalness:.1}));
 water.rotation.x=-Math.PI/2;scene.add(water);
+/* Brillos de la superficie: textura de destellos que se desliza despacio */
+const sc=document.createElement('canvas');sc.width=sc.height=256;
+{const g=sc.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,256,256);
+ let s2=3;const r2=()=>{s2=(s2*16807)%2147483647;return s2/2147483647};
+ for(let i=0;i<150;i++){const x=r2()*256,y=r2()*256,w=3+r2()*7,h=1.6+r2()*1.6,a=.2+r2()*.45;
+  for(const dx of[-256,0,256])for(const dy of[-256,0,256]){const cx=x+dx,cy=y+dy;if(cx<-w||cx>256+w||cy<-w||cy>256+w)continue;
+   const gr=g.createRadialGradient(cx,cy,0,cx,cy,w);gr.addColorStop(0,`rgba(180,245,235,${a})`);gr.addColorStop(1,'rgba(180,245,235,0)');
+   g.save();g.translate(cx,cy);g.scale(1,h/w);g.translate(-cx,-cy);g.fillStyle=gr;g.fillRect(cx-w,cy-w,w*2,w*2);g.restore()}}}
+const stx=new THREE.CanvasTexture(sc);stx.wrapS=stx.wrapT=THREE.RepeatWrapping;stx.repeat.set(10,10);stx.colorSpace=THREE.SRGBColorSpace;
+const glint=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshBasicMaterial({map:stx,transparent:true,opacity:.22,blending:THREE.AdditiveBlending,depthWrite:false}));
+glint.rotation.x=-Math.PI/2;glint.position.y=.1;scene.add(glint);
 
 /* ---------- Objetos por era ---------- */
 const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.8,...o});
@@ -452,6 +551,12 @@ const hc=land(0,-7,false)[0];
 const core=new THREE.Mesh(new THREE.SphereGeometry(3,16,12),new THREE.MeshStandardMaterial({color:'#2a0d05',emissive:'#ff5a2a',emissiveIntensity:2}));
 core.position.set(0,hc+.6,-7);scene.add(core);
 const heartLight=new THREE.PointLight('#ff6a3d',40,80,1.1);heartLight.position.set(0,hc+5,-7);scene.add(heartLight);
+/* Brasas que suben del cráter */
+const CE=70,cep=new Float32Array(CE*3),ces=new Float32Array(CE);
+const resetCE=(i,hi)=>{const a=Math.random()*6.28,r=Math.random()*3;cep[i*3]=Math.cos(a)*r;cep[i*3+1]=hc+1+(hi?Math.random()*20:0);cep[i*3+2]=-7+Math.sin(a)*r;ces[i]=2+Math.random()*3};
+for(let i=0;i<CE;i++)resetCE(i,true);
+const ceg=new THREE.BufferGeometry();ceg.setAttribute('position',new THREE.BufferAttribute(cep,3));
+scene.add(new THREE.Points(ceg,new THREE.PointsMaterial({color:'#ffa05c',size:.4,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false})));
 
 /* Tormenta sobre la Corona Rota */
 const RN=900,rp=new Float32Array(RN*3);
@@ -485,9 +590,9 @@ let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if
 /* ---------- Cámara ---------- */
 let fl=null;
 const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
-function fly(x,y,z,dist){
-  const az=Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
-  fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:1.7};
+function fly(x,y,z,dist,dur,az0){
+  const az=az0!==undefined?az0:Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
+  fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:(dur||1.7)};
 }
 controls.addEventListener('start',()=>{fl=null});
 
@@ -498,6 +603,7 @@ let tour=-1;
 function home(){
   tour=-1;sel(null);
   pc.innerHTML=`<p class="kick">Era actual: ${ERAS[era].n}</p><h2>Vael'mar</h2><p>Un archipiélago hecho con el cuerpo de un dios muerto: cada isla es un fragmento del titán Kor, y el mar que las rodea son las lágrimas de Ondria, la diosa que lo amó.</p>${era===0?'<p class="note">En esta era Kor todavía está entero: las regiones aún no existen como islas.</p>':''}<h3>Regiones</h3><ul class="rl">${REG.map(r=>`<li><button data-reg="${r.id}">${dot(r.c)}<span><b>${r.n}</b><small>${r.parte}</small></span></button></li>`).join('')}</ul><h3>Personajes</h3><ul class="cg">${CH.map(c=>`<li><button data-ch="${c.id}"><span class="av">${AV[c.id]}</span><b>${c.n}</b><small>${c.pueblo}</small></button></li>`).join('')}</ul><p class="note" style="margin-top:1.2em">Textos tomados de la biblia del mundo. El relieve y los modelos son provisionales.</p>`;
+  decorate(panelClick);panelClick=false;
 }
 function openEra(){tour=-1;sel(null);pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">Era ${era+1} de 4 · ${ERAS[era].d}</p><h2>${ERAS[era].n}</h2><p class="lg">${ERAS[era].t}</p>`;showPanel()}
 function openReg(id){
@@ -518,16 +624,26 @@ function openCh(id){
 function stop(i){
   if(i<0||i>=STOPS.length)return;tour=i;if(era!==3)setEra(3);
   const s=STOPS[i],r=REG.find(q=>q.id===s.r);sel(s.lb);
-  pc.innerHTML=`<p class="kick">Ruta de Nimae · parada ${i+1} de ${STOPS.length}</p><h2>${s.n}</h2><p class="kick" style="margin-bottom:.8em!important">${dot(r.c)}${r.n}</p><p class="lg">${s.t}</p><div class="tn"><button class="btn" data-tour="${i-1}"${i?'':' disabled'}>Anterior</button><button class="btn pri" data-tour="${i+1}"${i<STOPS.length-1?'':' disabled'}>Siguiente</button></div><button class="back" data-go="home">Salir del recorrido</button>`;
+  pc.innerHTML=`<div class="seg" aria-hidden="true">${STOPS.map((_,k)=>`<i${k<=i?' class="d"':''}></i>`).join('')}</div><p class="kick">Ruta de Nimae · parada ${i+1} de ${STOPS.length}</p><h2>${s.n}</h2><p class="kick" style="margin-bottom:.8em!important">${dot(r.c)}${r.n}</p><p class="lg">${s.t}</p><div class="tn"><button class="btn" data-tour="${i-1}"${i?'':' disabled'}>Anterior</button>${i<STOPS.length-1?`<button class="btn pri" data-tour="${i+1}">Siguiente</button>`:'<button class="btn pri" data-end="1">Terminar el recorrido</button>'}</div><button class="back" data-go="home">Salir del recorrido</button>`;
   nimGoal=stopIdx[i];fly(s.x,gy(s.x,s.z)+2,s.z,42);showPanel();
 }
-const showPanel=()=>document.body.classList.remove('pmin');
-pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.ch)openCh(b.dataset.ch);else if(b.dataset.reg)openReg(b.dataset.reg);else if(b.dataset.pl)openPl(b.dataset.pl);else if(b.dataset.tour)stop(+b.dataset.tour);else if(b.dataset.go){home();nimGoal=null}});
+/* Acento de la ficha (color de la región), foco y anuncio para lectores de pantalla */
+let panelClick=false;
+function decorate(focus){
+  const d=pc.querySelector('.dot');
+  $('#panel').style.setProperty('--acc',d?d.style.background:(tour>=0?'#ff7a4d':'rgba(243,239,228,.3)'));
+  pc.scrollTop=0;
+  const h=pc.querySelector('h2');
+  if(document.body.classList.contains('ready'))$('#sr').textContent=h?h.textContent:'';
+  if(focus&&h){h.tabIndex=-1;h.focus({preventScroll:true})}
+}
+const showPanel=()=>{document.body.classList.remove('pmin');decorate(panelClick);panelClick=false};
+pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;panelClick=true;
+  if(b.dataset.end){home();nimGoal=null;fly(0,0,4,ovD())}else if(b.dataset.ch)openCh(b.dataset.ch);else if(b.dataset.reg)openReg(b.dataset.reg);else if(b.dataset.pl)openPl(b.dataset.pl);else if(b.dataset.tour)stop(+b.dataset.tour);else if(b.dataset.go){home();nimGoal=null}});
 $('#tog').addEventListener('click',()=>{const m=document.body.classList.toggle('pmin');$('#tog').textContent=m?'Mostrar ficha':'Ocultar ficha'});
 $('#bt-tour').addEventListener('click',()=>stop(0));
 $('#bt-home').addEventListener('click',()=>{home();nimGoal=null;fly(0,0,4,ovD())});
-addEventListener('keydown',e=>{if(e.key==='Escape'){home();nimGoal=null}else if(tour>=0&&e.key==='ArrowRight')stop(tour+1);else if(tour>=0&&e.key==='ArrowLeft')stop(tour-1)});
+addEventListener('keydown',e=>{if(e.key==='Escape'){home();nimGoal=null}else if(tour>=0&&e.key==='ArrowRight')stop(tour+1);else if(tour>=0&&e.key==='ArrowLeft')stop(tour-1);else if(/^[1-4]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)setEra(+e.key-1,true)});
 
 /* Clic en una isla */
 const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let down=null;
@@ -540,6 +656,19 @@ renderer.domElement.addEventListener('pointerup',e=>{
   const reg=land(hit.point.x,hit.point.z,false)[1];if(reg&&reg!=='mar')openReg(reg);
 });
 
+/* Hover: el cursor avisa qué isla se abrirá y resalta su nombre */
+let hmt=0,hovR=null;
+const setHov=r=>{if(hovR===r)return;if(hovR&&hovR.lb)hovR.lb.el.classList.remove('hov');hovR=r;if(r&&r.lb)r.lb.el.classList.add('hov');renderer.domElement.classList.toggle('pt',!!r)};
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(e.buttons||e.pointerType==='touch')return;const n=performance.now();if(n-hmt<110)return;hmt=n;
+  const rc=renderer.domElement.getBoundingClientRect();mv.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);
+  ray.setFromCamera(mv,camera);const hit=ray.intersectObject(terrain)[0];let r=null;
+  if(hit&&hit.point.y>=.1){if(era===0)r={};else{const id=land(hit.point.x,hit.point.z,false)[1];if(id&&id!=='mar')r=REG.find(q=>q.id===id)}}
+  setHov(r)});
+renderer.domElement.addEventListener('pointerleave',()=>setHov(null));
+renderer.domElement.setAttribute('role','img');
+renderer.domElement.setAttribute('aria-label','Mapa 3D del archipiélago de Vael\'mar. Los mismos lugares están en la ficha de la derecha.');
+
 /* ---------- Eras ---------- */
 let era=3,tr=null;
 $('#eb').innerHTML=ERAS.map((e,i)=>`<button data-era="${i}" aria-pressed="false"><b>${e.n}</b><small>${e.d}</small></button>`).join('');
@@ -550,8 +679,8 @@ function setEra(i,fromUser){
     tr={t:0,from,fromC:new Float32Array(colors),toH:i===0?hW:hB,toC:i===0?cW:cB};
   }
   era=i;
-  document.querySelectorAll('#eb button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.era===i)));
-  $('#et').textContent=ERAS[i].t;
+  document.querySelectorAll('#eb button').forEach(b=>{b.setAttribute('aria-pressed',String(+b.dataset.era===i));b.classList.toggle('past',+b.dataset.era<i)});
+  $('#et').innerHTML=`<i class="pulse" style="--p:${beatP[i]}s" title="Latido de Kor en esta era" aria-hidden="true"></i><span class="tx"></span>`;$('#et .tx').textContent=ERAS[i].t;
   if(fromUser){tour=-1;nimGoal=null;if(selLb&&!selLb.eras.includes(i))sel(null);openEra();fly(0,0,4,ovD())}
 }
 setEra(3);
@@ -587,8 +716,8 @@ function mix(tt){
 }
 $('#bt-snd').addEventListener('click',async()=>{
   try{if(!AC)audioInit();await AC.resume();sndOn=!sndOn;snd.master.gain.setTargetAtTime(sndOn?.85:0,AC.currentTime,.25);
-    $('#bt-snd').textContent=sndOn?'Silenciar':'Activar sonido';$('#bt-snd').setAttribute('aria-pressed',String(sndOn))}
-  catch(e){$('#bt-snd').textContent='Sonido no disponible';$('#bt-snd').disabled=true}
+    $('#bt-snd').setAttribute('aria-pressed',String(sndOn))}
+  catch(e){$('#snd-t').textContent='Sonido no disponible';$('#bt-snd').disabled=true}
 });
 
 /* ---------- Bucle ---------- */
@@ -626,6 +755,8 @@ renderer.setAnimationLoop(()=>{
   if(storm.visible){for(let i=0;i<RN;i++){rp[i*3+1]-=dt*28;if(rp[i*3+1]<0)rp[i*3+1]=34}rgeo.attributes.position.needsUpdate=true;clouds.rotation.y+=dt*.02}
   if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else bolt.intensity=0;
   water.position.y=Math.sin(now*.0006)*.08;
+  if(!reduce){stx.offset.x=tt*.004;stx.offset.y=tt*.0025;
+    for(let i=0;i<CE;i++){cep[i*3+1]+=dt*ces[i];cep[i*3]+=Math.sin(tt*1.5+i)*dt*.5;if(cep[i*3+1]>hc+24)resetCE(i,false)}ceg.attributes.position.needsUpdate=true}
   // ruta
   route.visible=era===3;nimae.visible=era===3;
   if(nimae.visible){const L=rpts.length-1;
@@ -634,16 +765,30 @@ renderer.setAnimationLoop(()=>{
   if(fl){fl.t=Math.min(1,fl.t+dt/fl.dur);const k=ease(fl.t);camera.position.lerpVectors(fl.p0,fl.p1,k);controls.target.lerpVectors(fl.t0,fl.t1,k);if(fl.t>=1)fl=null}
   controls.update();
   renderer.render(scene,camera);
-  // etiquetas
-  const w=stage.clientWidth,h=stage.clientHeight;
+  // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
+  const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
   for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
     if(l.kind==='pl'&&d>150&&l!==selLb)vis=false;if(l.kind==='reg'&&d<48)vis=false;
-    if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else l.el.style.transform=`translate(${(v.x+1)/2*w}px,${(1-v.y)/2*h}px) translate(-50%,-100%)`}
+    if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else{l.x=(v.x+1)/2*w;l.y=(1-v.y)/2*h;l.el.style.transform=`translate(${l.x}px,${l.y}px) translate(-50%,-100%)`;cand.push(l)}}
     l.el.style.display=vis?'block':'none'}
+  if(selLb){const k=cand.indexOf(selLb);if(k>0){cand.splice(k,1);cand.unshift(selLb)}}
+  const placed=[];
+  for(const l of cand){
+    if(!l.w){l.w=l.el.offsetWidth;l.h=l.el.offsetHeight}
+    const x0=l.x-l.w/2,y0=l.y-l.h,cy=l.y-l.h/2;let ok=true;
+    for(const o of obs)if(l.x>o.left&&l.x<o.right&&cy>o.top&&cy<o.bottom){ok=false;break}
+    if(ok)for(const p of placed)if(x0<p[2]&&x0+l.w>p[0]&&y0<p[3]&&y0+l.h>p[1]){ok=false;break}
+    if(ok)placed.push([x0,y0,x0+l.w,y0+l.h]);
+    l.el.classList.toggle('cl',!ok&&l!==selLb)}
 });
+const OB=[$('#top'),$('#panel'),$('#eras')];
+document.fonts.ready.then(()=>LB.forEach(l=>l.w=0));
 home();
 window.__vael=true;
-requestAnimationFrame(()=>$('#load').classList.add('off'));
+/* Entrada: la cámara baja desde lo alto mientras aparecen los paneles, una sola vez */
+if(!reduce){const d=ovD()*1.55;camera.position.set(Math.sin(.7)*.74*d,.67*d,4+Math.cos(.7)*.74*d);setTimeout(()=>{if(!fl&&!userMoved)fly(0,0,4,ovD(),4.2,0)},500)}
+let userMoved=false;controls.addEventListener('start',()=>{userMoved=true});
+requestAnimationFrame(()=>{$('#load').classList.add('off');document.body.classList.add('ready')});
 }
 </script>
 </body>
