@@ -479,6 +479,23 @@ const M=(c,o={})=>{const k=c+JSON.stringify(o,Object.keys(o).sort());let m=MC.ge
 const at=(m,x,y,z)=>{m.position.set(x,y,z);return m};
 const objs=[];
 const put=(g,eras,extra={})=>{scene.add(g);objs.push({g,eras,s:1,...extra});return g};
+/* Fusiona geometrías en una sola. Clave para el Árbol Primero: 15 tubos y 34
+   icosaedros se dibujaban como 49 mallas sueltas. toNonIndexed permite mezclar
+   primitivas indexadas (cilindro, tubo) con no indexadas (icosaedro). */
+function mergeGeo(list){
+  const gs=list.map(g=>g.index?g.toNonIndexed():g);
+  let n=0;for(const g of gs)n+=g.attributes.position.count;
+  const p=new Float32Array(n*3),nn=new Float32Array(n*3),uv=new Float32Array(n*2);
+  let o=0;
+  for(const g of gs){const a=g.attributes;
+    p.set(a.position.array,o*3);nn.set(a.normal.array,o*3);if(a.uv)uv.set(a.uv.array,o*2);
+    o+=a.position.count}
+  const out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.BufferAttribute(p,3));
+  out.setAttribute('normal',new THREE.BufferAttribute(nn,3));
+  out.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  return out;
+}
 let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* Bosque */
@@ -499,14 +516,18 @@ scene.add(forest);
 /* Árbol Primero: tronco retorcido, raíces, copa luminosa y motas de recuerdo */
 const motes=[];let moteMesh;
 {const x=-74,z=-30,g=new THREE.Group(),bark=M('#d9e2de',{roughness:.6}),leaf=M('#9cc2b3',{emissive:'#2a6a5a',emissiveIntensity:.8});
- const tube=(pts,r)=>new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),24,r,6),bark);
- g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.1,2.1,3,7),bark),0,1,0));
- g.add(tube([[0,0,0],[.7,3,.3],[-.5,6,-.3],[.4,9,.4],[0,11,0]],1));
- g.add(tube([[0,2,0],[-.6,5,.5],[.5,8,-.4],[-.2,10.5,.2]],.7));
- for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;g.add(tube([[0,1.6,0],[Math.cos(a)*2.2,.7,Math.sin(a)*2.2],[Math.cos(a)*4.4,-.4,Math.sin(a)*4.4]],.35))}
- for(let i=0;i<5;i++){const a=i/5*Math.PI*2,ex=Math.cos(a)*5,ez=Math.sin(a)*5;g.add(tube([[0,8,0],[ex*.45,10,ez*.45],[ex,11.4,ez]],.32));
-   for(let k=0;k<5;k++)g.add(at(new THREE.Mesh(new THREE.IcosahedronGeometry(1.3+rnd()*1.2,0),leaf),ex+(rnd()-.5)*3,11.8+rnd()*2.2,ez+(rnd()-.5)*3))}
- for(let k=0;k<9;k++)g.add(at(new THREE.Mesh(new THREE.IcosahedronGeometry(1.9+rnd()*1.3,0),leaf),(rnd()-.5)*4.5,13+rnd()*2.6,(rnd()-.5)*4.5));
+ const tube=(pts,r)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),24,r,6);
+ const bgs=[],lgs=[];
+ bgs.push(new THREE.CylinderGeometry(1.1,2.1,3,7).translate(0,1,0));
+ bgs.push(tube([[0,0,0],[.7,3,.3],[-.5,6,-.3],[.4,9,.4],[0,11,0]],1));
+ bgs.push(tube([[0,2,0],[-.6,5,.5],[.5,8,-.4],[-.2,10.5,.2]],.7));
+ for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;bgs.push(tube([[0,1.6,0],[Math.cos(a)*2.2,.7,Math.sin(a)*2.2],[Math.cos(a)*4.4,-.4,Math.sin(a)*4.4]],.35))}
+ for(let i=0;i<5;i++){const a=i/5*Math.PI*2,ex=Math.cos(a)*5,ez=Math.sin(a)*5;bgs.push(tube([[0,8,0],[ex*.45,10,ez*.45],[ex,11.4,ez]],.32));
+   for(let k=0;k<5;k++){const rr=1.3+rnd()*1.2,px=ex+(rnd()-.5)*3,py=11.8+rnd()*2.2,pz=ez+(rnd()-.5)*3;
+     lgs.push(new THREE.IcosahedronGeometry(rr,0).translate(px,py,pz))}}
+ for(let k=0;k<9;k++){const rr=1.9+rnd()*1.3,px=(rnd()-.5)*4.5,py=13+rnd()*2.6,pz=(rnd()-.5)*4.5;
+   lgs.push(new THREE.IcosahedronGeometry(rr,0).translate(px,py,pz))}
+ g.add(new THREE.Mesh(mergeGeo(bgs),bark),new THREE.Mesh(mergeGeo(lgs),leaf));
  const mg=new THREE.SphereGeometry(.17,6,4),mm=new THREE.MeshBasicMaterial({color:'#e6fff6'});
  moteMesh=new THREE.InstancedMesh(mg,mm,30);moteMesh.frustumCulled=false;g.add(moteMesh);
  for(let k=0;k<30;k++)motes.push({a:rnd()*6.28,r:3+rnd()*6.5,y:2+rnd()*14,s:.15+rnd()*.45,p:rnd()*6});
@@ -533,15 +554,21 @@ village(56,1,8,'#c9b48a','#6b4a35',[2,3]);
 village(72,-21,5,'#c9b48a','#6b4a35',[2,3]);
 village(-48,-22,4,'#7d8a70','#3f5a3c',[2,3]);
 
-/* Barcas de los Garfios */
-const boats=[];
+/* Barcas de los Garfios: 3 InstancedMesh (casco, mástil, vela) en vez de 15 mallas */
+const boats=[],boatI=[];
 {const g=new THREE.Group(),hullM=M('#6b4a35'),sailM=new THREE.MeshStandardMaterial({color:'#efe6d2',side:THREE.DoubleSide,flatShading:true});
  const sail=new THREE.Shape();sail.moveTo(0,0);sail.lineTo(0,2.4);sail.lineTo(1.5,0);sail.lineTo(0,0);
- [[44,6],[42,-2],[47,12],[38,3],[49,-9]].forEach(([x,z],i)=>{if(land(x,z,false)[0]>-.4)return;
-   const b=new THREE.Group();const hull=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,3,8,1,false,0,Math.PI),hullM);hull.rotation.z=Math.PI/2;hull.rotation.y=Math.PI/2;hull.position.y=.35;b.add(hull);
-   b.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.8,4),hullM),0,1.6,0));
-   const s=new THREE.Mesh(new THREE.ShapeGeometry(sail),sailM);s.position.set(0,.5,0);s.rotation.y=Math.PI/2;b.add(s);
-   b.position.set(x,0,z);b.rotation.y=rnd()*6.28;b.userData.p=i*1.7;g.add(b);boats.push(b)});
+ const list=[[44,6],[42,-2],[47,12],[38,3],[49,-9]].map((v,i)=>[v[0],v[1],i]).filter(([x,z])=>land(x,z,false)[0]<=-.4);
+ if(list.length){
+   /* las transformaciones locales de cada pieza se hornean en la geometría */
+   const hullGeo=new THREE.CylinderGeometry(.6,.6,3,8,1,false,0,Math.PI).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(0,.35,0);
+   const mastGeo=new THREE.CylinderGeometry(.06,.06,2.8,4).translate(0,1.6,0);
+   const sailGeo=new THREE.ShapeGeometry(sail).rotateY(Math.PI/2).translate(0,.5,0);
+   const n=list.length;
+   boatI.push(new THREE.InstancedMesh(hullGeo,hullM,n),new THREE.InstancedMesh(mastGeo,hullM,n),new THREE.InstancedMesh(sailGeo,sailM,n));
+   for(const m of boatI){m.frustumCulled=false;g.add(m)}
+   list.forEach(([x,z,oi])=>boats.push({x,z,rot:rnd()*6.28,p:oi*1.7}));
+ }
  put(g,[2,3])}
 
 /* Templo de la Brasa: plataforma, columnas, escalinata y brasero */
@@ -619,13 +646,22 @@ const chain=[];let chainMesh;
  g.add(boxI,archI);if(domeI)g.add(domeI);
  g.position.set(-50,-20.5,23);put(g,[2,3],{sink:[0,0,0,-20.5]})}
 
-/* Puerta de Sareth: dos columnas de cristales de sal y cristales flotantes */
-const crystals=[];
+/* Puerta de Sareth: columnas fusionadas + cristales instanciados */
+const crystals=[];let cryF=null;
 {const x=-6,z=50,g=new THREE.Group(),salt=M('#f6f3ea',{roughness:.3,emissive:'#cfe3ea',emissiveIntensity:.18});
- [-3,3].forEach(dx=>{g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,8.5,6),salt),dx,4.25,0));
-   for(let k=0;k<5;k++){const h=2+rnd()*4,c=new THREE.Mesh(new THREE.CylinderGeometry(.3,.4,h,6),salt),a=rnd()*6.28;c.position.set(dx+Math.cos(a)*.9,h/2,Math.sin(a)*.9);c.rotation.z=(rnd()-.5)*.5;c.rotation.x=(rnd()-.5)*.5;g.add(c)}
-   const tip=new THREE.Mesh(new THREE.ConeGeometry(.75,1.4,6),salt);g.add(at(tip,dx,9.2,0))});
- for(let k=0;k<7;k++){const c=new THREE.Mesh(new THREE.OctahedronGeometry(.35+rnd()*.35,0),salt);c.userData={y:3+rnd()*6,p:rnd()*6};c.position.set((rnd()-.5)*4,c.userData.y,(rnd()-.5)*2);g.add(c);crystals.push(c)}
+ const cgs=[],cdat=[];
+ [-3,3].forEach(dx=>{cgs.push(new THREE.CylinderGeometry(.75,.85,8.5,6).translate(dx,4.25,0));
+   for(let k=0;k<5;k++){const h=2+rnd()*4,a=rnd()*6.28,rz=(rnd()-.5)*.5,rx=(rnd()-.5)*.5;
+     cdat.push({dx,h,a,rz,rx})}
+   cgs.push(new THREE.ConeGeometry(.75,1.4,6).translate(dx,9.2,0))});
+ g.add(new THREE.Mesh(mergeGeo(cgs),salt));
+ const ci4=new THREE.Matrix4(),ciq=new THREE.Quaternion(),cip=new THREE.Vector3(),cis=new THREE.Vector3(),cie=new THREE.Euler();
+ const sideI=new THREE.InstancedMesh(new THREE.CylinderGeometry(.3,.4,1,6),salt,cdat.length);
+ cdat.forEach((c,i)=>{cip.set(c.dx+Math.cos(c.a)*.9,c.h*.5,Math.sin(c.a)*.9);ciq.setFromEuler(cie.set(c.rx,0,c.rz,'XYZ'));cis.set(1,c.h,1);ci4.compose(cip,ciq,cis);sideI.setMatrixAt(i,ci4)});
+ sideI.instanceMatrix.needsUpdate=true;g.add(sideI);
+ for(let k=0;k<7;k++){const rr=.35+rnd()*.35,cy=3+rnd()*6,cp=rnd()*6,px=(rnd()-.5)*4,pz=(rnd()-.5)*2;
+   crystals.push({rr,y:cy,p:cp,px,pz,ry:0})}
+ cryF=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),salt,7);cryF.frustumCulled=false;g.add(cryF);
  g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
 
 /* Espejo Blanco y Ojo de Kor */
@@ -828,7 +864,7 @@ $('#bt-snd').addEventListener('click',async()=>{
 /* ---------- Bucle ---------- */
 /* Intensidad del environment por material: los metales reflejan, los dieléctricos no */
 scene.traverse(o=>{const m=o.material;if(m&&m.isMeshStandardMaterial)m.envMapIntensity=m.metalness>.25?1.1:.45});
-const v=new THREE.Vector3(),_im=new THREE.Matrix4(),_is=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
+const v=new THREE.Vector3(),_im=new THREE.Matrix4(),_is=new THREE.Vector3(),_q2=new THREE.Quaternion(),_e2=new THREE.Euler(),_ip=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
   if(w>760)camera.setViewOffset(w,h,Math.round($('#panel').offsetWidth/2),0,w,h);else camera.setViewOffset(w,h,0,Math.round(h*.17),w,h);
   camera.updateProjectionMatrix()}
@@ -855,14 +891,22 @@ renderer.setAnimationLoop(()=>{
   const tt=now*.001;
   for(let i=0;i<motes.length;i++){const u=motes[i];u.a+=dt*u.s;_im.makeTranslation(Math.cos(u.a)*u.r,u.y+Math.sin(tt*1.3+u.p)*.6,Math.sin(u.a)*u.r);moteMesh.setMatrixAt(i,_im)}
   moteMesh.instanceMatrix.needsUpdate=true;
-  for(const bo of boats){bo.position.y=Math.sin(tt*1.4+bo.userData.p)*.12;bo.rotation.z=Math.sin(tt*1.1+bo.userData.p)*.06}
+  for(let i=0;i<boats.length;i++){const b=boats[i];
+    _q2.setFromEuler(_e2.set(0,b.rot,Math.sin(tt*1.1+b.p)*.06,'XYZ'));
+    _is.set(1,1,1);_im.compose(_ip.set(b.x,Math.sin(tt*1.4+b.p)*.12,b.z),_q2,_is);
+    for(const m of boatI)m.setMatrixAt(i,_im)}
+  for(const m of boatI)m.instanceMatrix.needsUpdate=true;
   if(flame)flame.scale.set(1,1+Math.sin(tt*17)*.08+Math.random()*.08,1);
   for(let i=0;i<60;i++){emberPts[i*3+1]+=dt*(1.2+(i%5)*.3);emberPts[i*3]+=Math.sin(tt*2+i)*dt*.3;if(emberPts[i*3+1]>9){emberPts[i*3+1]=2.6;emberPts[i*3]=(Math.random()-.5)*.6}}
   templeEmbers.attributes.position.needsUpdate=true;
   if(!reduce)beam.rotation.y+=dt*.9;
   for(let i=0;i<chain.length;i++){const c=chain[i],s=1+.14*Math.sin(tt*2.2-c.u*9);_is.set(s,s,s);_im.compose(c.pos,c.quat,_is);chainMesh.setMatrixAt(i,_im)}
   chainMesh.instanceMatrix.needsUpdate=true;
-  for(const c of crystals){c.position.y=c.userData.y+Math.sin(tt+c.userData.p)*.4;c.rotation.y+=dt*.5}
+  for(let i=0;i<crystals.length;i++){const c=crystals[i];c.ry+=dt*.5;
+    _q2.setFromAxisAngle(YA,c.ry);_is.setScalar(c.rr);
+    _im.compose(_ip.set(c.px,c.y+Math.sin(tt+c.p)*.4,c.pz),_q2,_is);
+    cryF.setMatrixAt(i,_im)}
+  cryF.instanceMatrix.needsUpdate=true;
   if(snd&&sndOn)mix(tt);
   // latido
   bt+=dt;const P=beatP[era],ph=(bt%P)/P,a=beatA[era];
