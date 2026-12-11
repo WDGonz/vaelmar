@@ -450,9 +450,40 @@ scene.add(terrain);
 /* Agua: más clara en el mar interior. El plano es grande (1200) para que su borde
    caiga más allá del alcance de la niebla (470) y no se recorte contra el cielo;
    los topes del degradado se reescalan para que el mar interior mida lo mismo. */
-const wc=document.createElement('canvas');wc.width=wc.height=512;
-{const g=wc.getContext('2d'),gr=g.createRadialGradient(256,256,0,256,256,256);
- gr.addColorStop(0,'#3cb7ad');gr.addColorStop(.125,'#1f7f80');gr.addColorStop(.21,'#0d4146');gr.addColorStop(1,'#061a1d');g.fillStyle=gr;g.fillRect(0,0,512,512)}
+/* Color del agua derivado de la profundidad real del fondo: las aguas someras se
+   aclaran junto a la costa y el mar interior sigue la silueta del cuerpo de Kor
+   (antes era un círculo perfecto, sin relación con las islas). Reutiliza la grilla
+   de alturas hB, así que no cuesta ni una llamada a land(). ~75 ms al cargar. */
+const wc=document.createElement('canvas');wc.width=wc.height=384;
+{const WG=384,gN=201,stp=240/(gN-1),GN=128;
+ const bed=(x,z)=>{const fx=(x+120)/stp,fz=(z+120)/stp;
+   if(fx<0||fz<0||fx>gN-1||fz>gN-1)return -7;
+   const ix=fx|0,iz=fz|0,ix1=Math.min(gN-1,ix+1),iz1=Math.min(gN-1,iz+1),tx=fx-ix,tz=fz-iz;
+   const r0=hB[iz*gN+ix]+(hB[iz*gN+ix1]-hB[iz*gN+ix])*tx;
+   const r1=hB[iz1*gN+ix]+(hB[iz1*gN+ix1]-hB[iz1*gN+ix])*tx;
+   return r0+(r1-r0)*tz};
+ /* el ruido se calcula en una grilla chica y se interpola: 16x menos senos */
+ const ng=new Float32Array(GN*GN);
+ for(let y=0;y<GN;y++)for(let x=0;x<GN;x++){const wx=(x/(GN-1)-.5)*1200,wz=(y/(GN-1)-.5)*1200;
+   ng[y*GN+x]=(vn(wx*.045,wz*.045)-.5)+(vn(wx*.19,wz*.19)-.5)*.35}
+ const g=wc.getContext('2d'),img=g.createImageData(WG,WG),d=img.data;
+ for(let y=0;y<WG;y++){
+  const wz=(y/WG-.5)*1200,fz=(wz/1200+.5)*(GN-1),iz=Math.min(GN-2,Math.max(0,fz|0)),tz=Math.min(1,Math.max(0,fz-iz));
+  for(let x=0;x<WG;x++){
+   const wx=(x/WG-.5)*1200,ex=(wx-2)/72,ez=(wz+2)/58;
+   const bm=1-ss(.30,1.75,Math.sqrt(ex*ex+ez*ez));
+   let r=7+7*bm,gg=30+48*bm,b=35+49*bm;
+   const c2=bm*bm*.6;r+=(66-r)*c2;gg+=(190-gg)*c2;b+=(180-b)*c2;
+   const dep=-bed(wx,wz);
+   const sh=ss(2.4,.25,dep)*.7;r+=(52-r)*sh;gg+=(172-gg)*sh;b+=(162-b)*sh;
+   const fo=ss(.5,.08,dep)*.38;r+=(196-r)*fo;gg+=(226-gg)*fo;b+=(220-b)*fo;
+   const fx2=(wx/1200+.5)*(GN-1),ix=Math.min(GN-2,Math.max(0,fx2|0)),tx=Math.min(1,Math.max(0,fx2-ix));
+   const n0=ng[iz*GN+ix]+(ng[iz*GN+ix+1]-ng[iz*GN+ix])*tx;
+   const n1=ng[(iz+1)*GN+ix]+(ng[(iz+1)*GN+ix+1]-ng[(iz+1)*GN+ix])*tx;
+   const m=1+(n0+(n1-n0)*tz)*.16,i=(y*WG+x)*4;
+   d[i]=Math.min(255,Math.max(0,r*m));d[i+1]=Math.min(255,Math.max(0,gg*m));d[i+2]=Math.min(255,Math.max(0,b*m));d[i+3]=255}
+ }
+ g.putImageData(img,0,0)}
 const wtex=new THREE.CanvasTexture(wc);wtex.colorSpace=THREE.SRGBColorSpace;
 /* Normales del agua: suma de senos con frecuencias enteras, así la textura es
    periódica y no deja costuras al repetirse. Es una capa, no un shader: barata. */
