@@ -369,6 +369,10 @@ renderer.setPixelRatio(dpr);
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 stage.prepend(renderer.domElement);
 const SKY={top:'#04141c',hor:'#0c3a3f',bot:'#03100f'};
+/* Dónde va el astro visible. La cámara siempre mira al objetivo y su borde
+   superior llega como mucho a ~10° sobre el horizonte, así que la luna no puede
+   ir en la dirección de la luz (46°): quedaría fuera de cuadro siempre. */
+const CEL=new THREE.Vector3(0,Math.sin(5.5*Math.PI/180),-Math.cos(5.5*Math.PI/180));
 const scene=new THREE.Scene();
 scene.background=C(SKY.top);scene.fog=new THREE.Fog(SKY.hor,190,470);
 /* Cielo: un equirectangular generado al vuelo. Sirve dos veces, como cúpula
@@ -382,7 +386,7 @@ const ec=document.createElement('canvas');ec.width=256;ec.height=128;
  gr.addColorStop(.5,SKY.hor);gr.addColorStop(.56,'#0a3337');gr.addColorStop(.75,'#072527');gr.addColorStop(1,SKY.bot);
  g.fillStyle=gr;g.fillRect(0,0,256,128);
  /* resplandor cálido hacia la luz principal, en coordenadas equirectangulares */
- const sr=new THREE.Vector3(-120,140,60).normalize();
+ const sr=CEL.clone();
  const su=(Math.atan2(sr.z,sr.x)/(2*Math.PI)+.5)*256;
  const sv=(1-(Math.asin(sr.y)/Math.PI+.5))*128;
  const sg=g.createRadialGradient(su,sv,0,su,sv,34);
@@ -452,9 +456,9 @@ clouds2.renderOrder=-1;clouds2.frustumCulled=false;scene.add(clouds2);
  gr.addColorStop(.72,'rgba(255,240,220,.55)');gr.addColorStop(1,'rgba(255,235,215,0)');
  g.fillStyle=gr;g.fillRect(0,0,64,64);
  const mtex=new THREE.CanvasTexture(mc);mtex.colorSpace=THREE.SRGBColorSpace;
- const moonDir=new THREE.Vector3(-120,140,60).normalize();
+ const moonDir=CEL;
  const moon=new THREE.Sprite(new THREE.SpriteMaterial({map:mtex,color:'#fff2e0',transparent:true,depthWrite:false,fog:false,toneMapped:false}));
- moon.scale.set(13,13,1);moon.position.copy(moonDir).multiplyScalar(800);scene.add(moon)}
+ moon.scale.set(30,30,1);moon.position.copy(moonDir).multiplyScalar(800);scene.add(moon)}
 /* Estrella fugaz: una línea reutilizada, inactiva casi todo el tiempo */
 const ssGeo=new THREE.BufferGeometry();
 ssGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
