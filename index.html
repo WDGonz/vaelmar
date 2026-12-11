@@ -475,7 +475,29 @@ const wn=document.createElement('canvas');wn.width=wn.height=128;
  g.putImageData(img,0,0)}
 const wnm=new THREE.CanvasTexture(wn);
 wnm.wrapS=wnm.wrapT=THREE.RepeatWrapping;wnm.repeat.set(14,14);
-const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25}));
+/* Movimiento del agua: además de desplazar la textura de normales, el fragment
+   shader inclina la normal con una suma de senos en el tiempo, así los brillos y
+   los reflejos del cielo ondulan. Los ejes de mundo se pasan en espacio de vista
+   (uXv/uZv) para que el patrón no gire con la cámara. Cero vértices nuevos. */
+const uTime={value:0},uAmp={value:.25},
+      uXv={value:new THREE.Vector3(1,0,0)},uZv={value:new THREE.Vector3(0,0,1)};
+const waterMat=new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25});
+waterMat.onBeforeCompile=sh=>{
+  sh.uniforms.uTime=uTime;sh.uniforms.uAmp=uAmp;sh.uniforms.uXv=uXv;sh.uniforms.uZv=uZv;
+  sh.vertexShader='varying vec3 vWPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n\tvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
+  sh.fragmentShader='varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
+    sh.fragmentShader.replace('#include <normal_fragment_maps>',
+`#include <normal_fragment_maps>
+	{
+		float wt=uTime;
+		vec2 wp=vWPos.xz;
+		float wgx=.6*sin(wp.x*.13+wt*.8)+.4*sin((wp.x+wp.y)*.09-wt*1.1)+.25*sin(wp.y*.21+wt*1.6);
+		float wgz=.6*sin(wp.y*.11-wt*.7)+.4*sin((wp.x-wp.y)*.08+wt*.95)+.25*sin(wp.x*.19-wt*1.4);
+		normal=normalize(normal+(uXv*wgx+uZv*wgz)*uAmp);
+	}`);
+};
+const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),waterMat);
 water.rotation.x=-Math.PI/2;scene.add(water);
 /* Brillos de la superficie: textura de destellos que se desliza despacio */
 const sc=document.createElement('canvas');sc.width=sc.height=256;
@@ -956,9 +978,13 @@ renderer.setAnimationLoop(()=>{
   // tormenta
   if(storm.visible){for(let i=0;i<RN;i++){rp[i*3+1]-=dt*28;if(rp[i*3+1]<0)rp[i*3+1]=34}rgeo.attributes.position.needsUpdate=true;clouds.rotation.y+=dt*.02}
   if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else bolt.intensity=0;
-  water.position.y=Math.sin(now*.0006)*.08;
+  water.position.y=reduce?0:Math.sin(now*.0006)*.3;
+  glint.position.y=water.position.y+.1;
   if(!reduce){stx.offset.x=tt*.004;stx.offset.y=tt*.0025;
     wnm.offset.x=tt*.0026;wnm.offset.y=-tt*.0017;
+    uTime.value=tt;
+    uXv.value.set(1,0,0).transformDirection(camera.matrixWorldInverse);
+    uZv.value.set(0,0,1).transformDirection(camera.matrixWorldInverse);
     for(let i=0;i<CE;i++){cep[i*3+1]+=dt*ces[i];cep[i*3]+=Math.sin(tt*1.5+i)*dt*.5;if(cep[i*3+1]>hc+24)resetCE(i,false)}ceg.attributes.position.needsUpdate=true}
   // ruta
   route.visible=era===3;nimae.visible=era===3;
