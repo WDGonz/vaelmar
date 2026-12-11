@@ -405,6 +405,62 @@ sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
    sp[i*3]=Math.cos(u)*rr*850;sp[i*3+1]=y*850;sp[i*3+2]=Math.sin(u)*rr*850}
  const stg=new THREE.BufferGeometry();stg.setAttribute('position',new THREE.BufferAttribute(sp,3));
  scene.add(new THREE.Points(stg,new THREE.PointsMaterial({color:'#e8f2ff',size:2.2,sizeAttenuation:false,transparent:true,opacity:.8,depthWrite:false,fog:false})))}
+/* Nubes altas en su propia cúpula: si se pintaran en la textura base, animar el
+   offset arrastraría también el resplandor del sol. El ruido se evalúa sobre un
+   círculo, así la textura cierra sin costura al repetirse en horizontal. */
+const cc=document.createElement('canvas');cc.width=256;cc.height=128;
+{const CW=256,CH=128,GW=64,GH=32;
+ /* ruido de valor con el índice x en módulo: la textura cierra sola al repetirse */
+ const h2=(ix,iy,px)=>{const x=((ix%px)+px)%px,s=Math.sin(x*127.1+iy*311.7)*43758.5453;return s-Math.floor(s)};
+ const pn=(u,v,px,py)=>{const X=u*px,Y=v*py,ix=Math.floor(X),iy=Math.floor(Y),fx=X-ix,fy=Y-iy,
+   ux=fx*fx*(3-2*fx),uy=fy*fy*(3-2*fy),
+   a=h2(ix,iy,px),b=h2(ix+1,iy,px),c=h2(ix,iy+1,px),d=h2(ix+1,iy+1,px);
+   return a+(b-a)*ux+(c-a)*uy+(a-b-c+d)*ux*uy};
+ /* el campo se calcula en una grilla chica y se interpola: 30x menos senos */
+ const ng=new Float32Array(GW*GH),mg=new Float32Array(GW*GH);
+ for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const u=x/GW,v=y/GH;
+   ng[y*GW+x]=pn(u,v,5,4)*.65+pn(u,v,10,8)*.35;
+   mg[y*GW+x]=pn(u,v,2,2)}
+ const g=cc.getContext('2d'),img=g.createImageData(CW,CH),d=img.data;
+ for(let y=0;y<CH;y++){
+  const v=y/CH;
+  /* v=0 es el cenit y v=0,5 el horizonte: las nubes van por encima de él */
+  const band=ss(.02,.14,v)*ss(.50,.34,v);
+  const gy=v*(GH-1),iy=Math.min(GH-2,gy|0),ty=gy-iy;
+  for(let x=0;x<CW;x++){
+   const gx=(x/CW)*GW,ix=gx|0,tx=gx-ix,ix1=(ix+1)%GW;
+   const n0=ng[iy*GW+ix]+(ng[iy*GW+ix1]-ng[iy*GW+ix])*tx;
+   const n1=ng[(iy+1)*GW+ix]+(ng[(iy+1)*GW+ix1]-ng[(iy+1)*GW+ix])*tx;
+   const n=n0+(n1-n0)*ty;
+   const m0=mg[iy*GW+ix]+(mg[iy*GW+ix1]-mg[iy*GW+ix])*tx;
+   const m1=mg[(iy+1)*GW+ix]+(mg[(iy+1)*GW+ix1]-mg[(iy+1)*GW+ix])*tx;
+   const m=m0+(m1-m0)*ty;
+   const al=ss(.42,.56,n)*ss(.16,.46,m)*band*.7;
+   const i=(y*CW+x)*4;
+   d[i]=164;d[i+1]=182;d[i+2]=188;d[i+3]=al*255}
+ }
+ g.putImageData(img,0,0)}
+const cloudTex=new THREE.CanvasTexture(cc);
+cloudTex.colorSpace=THREE.SRGBColorSpace;cloudTex.wrapS=THREE.RepeatWrapping;
+const clouds2=new THREE.Mesh(new THREE.SphereGeometry(880,32,16),
+  new THREE.MeshBasicMaterial({map:cloudTex,side:THREE.BackSide,depthWrite:false,transparent:true,opacity:.85,fog:false,toneMapped:false}));
+clouds2.renderOrder=-1;clouds2.frustumCulled=false;scene.add(clouds2);
+/* Luna: hoy solo había un manchón pintado. Disco + halo, en dirección de la luz. */
+{const mc=document.createElement('canvas');mc.width=mc.height=64;
+ const g=mc.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0,'rgba(255,248,236,1)');gr.addColorStop(.62,'rgba(255,244,228,1)');
+ gr.addColorStop(.72,'rgba(255,240,220,.55)');gr.addColorStop(1,'rgba(255,235,215,0)');
+ g.fillStyle=gr;g.fillRect(0,0,64,64);
+ const mtex=new THREE.CanvasTexture(mc);mtex.colorSpace=THREE.SRGBColorSpace;
+ const moonDir=new THREE.Vector3(-120,140,60).normalize();
+ const moon=new THREE.Sprite(new THREE.SpriteMaterial({map:mtex,color:'#fff2e0',transparent:true,depthWrite:false,fog:false,toneMapped:false}));
+ moon.scale.set(13,13,1);moon.position.copy(moonDir).multiplyScalar(800);scene.add(moon)}
+/* Estrella fugaz: una línea reutilizada, inactiva casi todo el tiempo */
+const ssGeo=new THREE.BufferGeometry();
+ssGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
+const ssLine=new THREE.Line(ssGeo,new THREE.LineBasicMaterial({color:'#dff0ff',transparent:true,opacity:0,depthWrite:false,fog:false}));
+ssLine.frustumCulled=false;scene.add(ssLine);
+let ssWait=8,ssRun=0,ssP=new THREE.Vector3(),ssD=new THREE.Vector3();
 const ovD=()=>{const w=stage.clientWidth,h=stage.clientHeight,vw=w>760?w-$('#panel').offsetWidth:w;return 225*Math.max(1,Math.min(2.2,1.55/(vw/h)))};
 const camera=new THREE.PerspectiveCamera(45,1,.5,1400);
 camera.position.set(0,.67*ovD(),4+.74*ovD());
@@ -1046,7 +1102,26 @@ renderer.setAnimationLoop(()=>{
   heartGlow.material.opacity=.2+.5*b*a;heartGlow.scale.set(22+16*b*a,22+16*b*a,1);
   // tormenta
   if(storm.visible){for(let i=0;i<RN;i++){rp[i*3+1]-=dt*28;if(rp[i*3+1]<0)rp[i*3+1]=34}rgeo.attributes.position.needsUpdate=true;clouds.rotation.y+=dt*.02}
-  if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else bolt.intensity=0;
+  if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
+  /* El rayo también ilumina el cielo, y el tinte cálido corresponde a la era 0:
+     en El Abrazo el cielo está encendido, en La Sal queda frío. */
+  {const skf=Math.max(0,flash)*2.2,wm=1-uEra.value;
+   sky.material.color.setRGB(1+wm*.22,1+wm*.1,1-wm*.08).multiplyScalar(1+skf)}
+  /* Estrella fugaz: una línea reutilizada, con espera aleatoria entre apariciones */
+  if(ssRun>0){ssRun-=dt;
+    const pr=1-ssRun/1.25;
+    _ip.copy(ssP).addScaledVector(ssD,pr*280);
+    _is.copy(_ip).addScaledVector(ssD,-70);
+    const spos=ssGeo.attributes.position;
+    spos.setXYZ(0,_ip.x,_ip.y,_ip.z);spos.setXYZ(1,_is.x,_is.y,_is.z);spos.needsUpdate=true;
+    ssLine.material.opacity=Math.sin(Math.PI*Math.min(1,pr))*.9}
+  else{
+    if(ssLine.material.opacity!==0)ssLine.material.opacity=0;
+    ssWait-=dt;
+    if(ssWait<=0){ssWait=13+Math.random()*12;ssRun=1.25;
+      const a=Math.random()*Math.PI*2,el=.32+Math.random()*.5;
+      ssP.set(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el)).multiplyScalar(780);
+      ssD.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).cross(ssP).normalize()}}
   water.position.y=reduce?0:Math.sin(now*.0006)*.3;
   /* el agua se apaga en la era 0: antes de las lágrimas de Ondria no hay mar */
   const wl=.34+.66*uEra.value;
@@ -1055,6 +1130,7 @@ renderer.setAnimationLoop(()=>{
   foamMat.opacity=(.26+.16*Math.sin(now*.0006+Math.PI))*uEra.value;
   glint.position.y=water.position.y+.1;
   if(!reduce){stx.offset.x=tt*.004;stx.offset.y=tt*.0025;
+    cloudTex.offset.x=(tt*.0016)%1;
     wnm.offset.x=tt*.0026;wnm.offset.y=-tt*.0017;
     uTime.value=tt;
     uXv.value.set(1,0,0).transformDirection(camera.matrixWorldInverse);
