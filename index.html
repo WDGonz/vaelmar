@@ -538,17 +538,66 @@ geo.setAttribute('cW',new THREE.BufferAttribute(cW,3));
 geo.setAttribute('hW',new THREE.BufferAttribute(hW,1));
 geo.setAttribute('hB',new THREE.BufferAttribute(hB,1));
 geo.computeBoundingSphere();
-/* Las dos formas del mundo viven en la GPU: el cambio de era mezcla altura y color
-   en el vertex shader con un solo uniforme, sin reescribir buffers ni recalcular
-   normales (con flatShading la normal se deriva en el fragment shader). */
-const uEra={value:1};
+/* Tiempo en segundos respecto al estallido del corazón. Fuera de la
+   Hendidura solo se interpola el relieve habitual de las dos eras. */
+const impactAt=1.25,riftDuration=4.4,noImpact=-10;
+const uEra={value:1},uImpact={value:noImpact};
+// El frente guarda tiempo y peso para poder interrumpir el hundimiento.
+const uFront={value:new THREE.Vector2(0,0)};
+const riftWave=`
+  uniform float uImpact;
+  float waveDelay(vec2 p){return length(p-vec2(0.,-7.))/57.;}
+`;
 const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.92});
 terrainMat.onBeforeCompile=sh=>{
   sh.uniforms.uEra=uEra;
-  sh.vertexShader='attribute float hW;attribute float hB;attribute vec3 cW;attribute vec3 cB;uniform float uEra;\n'+
+  sh.uniforms.uImpact=uImpact;
+  sh.uniforms.uFront=uFront;
+  sh.vertexShader=riftWave+`
+    attribute float hW, hB;
+    attribute vec3 cW, cB;
+    uniform float uEra;
+    uniform vec2 uFront;
+    varying vec3 vLand;
+  `+
     sh.vertexShader
-      .replace('#include <begin_vertex>','vec3 transformed=vec3(position);transformed.y=mix(hW,hB,uEra);')
-      .replace('#include <color_vertex>','vColor=mix(cW,cB,uEra);');
+      .replace('#include <color_vertex>',`
+        float split=uEra;
+        float lift=0.;
+        if(uFront.y>0.){
+          float age=uFront.x-waveDelay(position.xz);
+          split=mix(uEra,smoothstep(.04,.72,age),uFront.y);
+          lift=3.4*smoothstep(-.1,.14,age)*(1.-smoothstep(.14,.52,age))*smoothstep(-1.,2.,hW)*uFront.y;
+        }
+        vColor=mix(cW,cB,split);`)
+      .replace('#include <begin_vertex>',`
+        // La onda levanta la roca y abre los canales detrás de su cresta.
+        vec3 transformed=vec3(position);
+        transformed.y=mix(hW,hB,split)+lift;
+        vLand=transformed;`);
+  sh.fragmentShader=riftWave+'varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    if(uImpact>-.85 && uImpact<2.6 && vLand.y>0.){
+      vec2 p=vLand.xz-vec2(0.,-7.);
+      // La grieta sigue el canal de la Corona y gira hacia el cráter.
+      float path=min(14.+.35*(vLand.z+58.),-p.y*.62);
+      float zig=sin(p.y*.7)+.52*sin(p.y*1.86);
+      float cut=abs(vLand.x-path-zig);
+      float lead=(uImpact+.68)*94.-p.y-63.;
+      float strike=smoothstep(-4.,1.,lead)*smoothstep(-65.,-60.,p.y)*(1.-smoothstep(-2.,1.,p.y));
+      strike*=1.-smoothstep(.03,.6,uImpact);
+      totalEmissiveRadiance+=vec3(.38,1.2,2.4)*strike*(6.*exp(-cut*1.7)+.65*exp(-cut*.28));
+
+      float age=uImpact-waveDelay(vLand.xz);
+      float radius=length(p);
+      vec2 shift=abs(fract(p.yx*.19)-.5)*2.+sin(p.yx*.23)*1.4;
+      float angle=atan(p.y+shift.y,p.x+shift.x);
+      float cracks=abs(sin(9.*angle+.65*sin(angle*5.)+.32*sin(radius*.35)));
+      float heat=smoothstep(-.2,.02,age)*(1.-smoothstep(.06,.75,age));
+      float front=1.-smoothstep(0.,.14,abs(age));
+      totalEmissiveRadiance+=heat*(vec3(1.4,.24,.035)*(.19+front)+
+        vec3(5.,1.75,.37)*(1.-smoothstep(.025,.18,cracks)));
+    }`);
 };
 const terrain=new THREE.Mesh(geo,terrainMat);
 scene.add(terrain);
@@ -620,10 +669,11 @@ const uTime={value:0},uAmp={value:.25},
       uXv={value:new THREE.Vector3(1,0,0)},uZv={value:new THREE.Vector3(0,0,1)};
 const waterMat=new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25});
 waterMat.onBeforeCompile=sh=>{
+  sh.uniforms.uImpact=uImpact;
   sh.uniforms.uTime=uTime;sh.uniforms.uAmp=uAmp;sh.uniforms.uXv=uXv;sh.uniforms.uZv=uZv;
   sh.vertexShader='varying vec3 vWPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader='varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
+  sh.fragmentShader=riftWave+'varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
     sh.fragmentShader.replace('#include <normal_fragment_maps>',
 `#include <normal_fragment_maps>
 	{
@@ -632,7 +682,16 @@ waterMat.onBeforeCompile=sh=>{
 		float wgx=.6*sin(wp.x*.13+wt*.8)+.4*sin((wp.x+wp.y)*.09-wt*1.1)+.25*sin(wp.y*.21+wt*1.6);
 		float wgz=.6*sin(wp.y*.11-wt*.7)+.4*sin((wp.x-wp.y)*.08+wt*.95)+.25*sin(wp.x*.19-wt*1.4);
 		normal=normalize(normal+(uXv*wgx+uZv*wgz)*uAmp);
-	}`);
+	}`).replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    if(uImpact>0.){
+      vec2 ripple=texture2D(normalMap,vNormalMapUv*1.65).rg-.5;
+      float age=uImpact-waveDelay(vWPos.xz)+.16*ripple.x;
+      float crest=1.-smoothstep(0.,.048,abs(age));
+      float wake=smoothstep(.02,.15,age)*(1.-smoothstep(.15,.6,age));
+      totalEmissiveRadiance+=vec3(.32,1.5,1.65)*(crest+wake*(.14+.1*sin(age*49.)))
+        *(.78+2.8*ripple.y)*(1.-smoothstep(1.4,2.6,uImpact));
+    }`);
 };
 const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),waterMat);
 water.rotation.x=-Math.PI/2;scene.add(water);
@@ -930,6 +989,65 @@ for(let i=0;i<9;i++){const c=new THREE.Mesh(new THREE.IcosahedronGeometry(6+rnd(
 const storm=new THREE.Group();storm.add(rain,clouds);put(storm,[1,2,3]);
 const bolt=new THREE.PointLight('#d8ecff',0,160,1);bolt.position.set(0,40,-58);scene.add(bolt);
 
+/* La Hendidura. Se reutilizan las luces de la tormenta y del corazón.
+   El rayo, los fragmentos y sus estelas solo se dibujan durante el golpe. */
+const strikePoint=new THREE.Vector3(14,land(14,-58,true)[0]+1,-58);
+function lightningBranch(pts,radius){
+  const path=new THREE.CatmullRomCurve3(pts.map(([x,y,z])=>new THREE.Vector3(x,y,z)),false,'catmullrom',.1);
+  return new THREE.TubeGeometry(path,pts.length*6,radius,5,false);
+}
+const lightning=new THREE.Mesh(mergeGeo([
+  lightningBranch([[38,111,-73],[28,81,-71],[20,75,-67],[27,70,-68],[16,61,-64],[19,58,-62],[11,48,-62],
+    [18,44,-61],[9,29,-58],[15,30,-59],[12,21,-58],strikePoint.toArray()],.54),
+  lightningBranch([[20,75,-67],[2,63,-70],[5,58,-68],[-14,44,-65],[-12,40,-65],[-21,29,-60]],.21),
+  lightningBranch([[18,44,-61],[33,38,-57],[32,33,-56],[43,25,-52]],.17)
+]),new THREE.MeshBasicMaterial({color:0xc7faff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+const strikeGlow=glow('#77dfff',58,1);
+strikeGlow.position.copy(strikePoint);
+const burst=new THREE.Group();
+burst.position.set(0,hc+2,-7);
+const rockCount=QL?24:56;
+const rocks=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),
+  new THREE.MeshStandardMaterial({color:0x402320,emissive:0xff5012,flatShading:true}),rockCount);
+rocks.frustumCulled=false;
+const ejecta=Array.from({length:QL?96:240},(_,i)=>{
+  const angle=i*2.4,speed=12+rnd()*40;
+  return {x:Math.cos(angle)*speed,z:Math.sin(angle)*speed,y:20+rnd()*43,
+    delay:rnd()*.32,size:.55+rnd()*1.55,spin:2+rnd()*6};
+});
+const streakGeo=new THREE.BufferGeometry();
+const streakPos=new THREE.BufferAttribute(new Float32Array(ejecta.length*6),3).setUsage(THREE.DynamicDrawUsage);
+streakGeo.setAttribute('position',streakPos);
+const streakColor=new THREE.BufferAttribute(new Float32Array(ejecta.length*6),3);
+for(let i=0;i<ejecta.length;i++)streakColor.setXYZ(2*i,1,.63,.17);
+streakGeo.setAttribute('color',streakColor);
+const streaks=new THREE.LineSegments(streakGeo,new THREE.LineBasicMaterial({
+  vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false
+}));
+streaks.frustumCulled=false;
+burst.add(rocks,streaks);
+lightning.visible=strikeGlow.visible=burst.visible=false;
+scene.add(lightning,strikeGlow,burst);
+function erupt(t){
+  rocks.material.emissiveIntensity=1.65*(1-ss(.1,1.1,t));
+  streaks.material.opacity=1-ss(.65,2.1,t);
+  for(let i=0;i<ejecta.length;i++){
+    const p=ejecta[i],u=Math.max(0,t-p.delay),tail=Math.max(0,u-.105);
+    // La estela sigue la misma parábola que el fragmento.
+    const x=p.x*u,y=u*(p.y-29*u),z=p.z*u;
+    streakPos.setXYZ(2*i,x,y,z);
+    streakPos.setXYZ(2*i+1,p.x*tail,tail*(p.y-29*tail),p.z*tail);
+    if(i<rockCount){
+      const scale=p.size*ss(0,.08,u)*(1-ss(1.7,2.65,t));
+      _q2.setFromEuler(_e2.set(i+u*p.spin,u*3,i*2));
+      _im.compose(_ip.set(x,y,z),_q2,_is.set(scale,scale*.7,scale*1.5));
+      rocks.setMatrixAt(i,_im);
+    }
+  }
+  streakPos.needsUpdate=true;
+  rocks.instanceMatrix.needsUpdate=true;
+}
+
 /* Ruta de Nimae */
 const rpts=[],stopIdx=[];
 STOPS.forEach((s,i)=>{stopIdx.push(rpts.length);if(i===STOPS.length-1){rpts.push(new THREE.Vector3(s.x,gy(s.x,s.z)+1.4,s.z));return}
@@ -1040,10 +1158,14 @@ function decorate(focus){
   if(document.body.classList.contains('ready'))$('#sr').textContent=h?h.textContent:'';
   if(focus&&h){h.tabIndex=-1;h.focus({preventScroll:true})}
 }
-const showPanel=()=>{document.body.classList.remove('pmin');decorate(panelClick);panelClick=false};
+const showPanel=()=>{setPanelCollapsed(false);decorate(panelClick);panelClick=false};
 pc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;panelClick=true;
   if(b.dataset.end){home();nimGoal=null;fly(0,0,4,ovD())}else if(b.dataset.ch)openCh(b.dataset.ch);else if(b.dataset.reg)openReg(b.dataset.reg);else if(b.dataset.pl)openPl(b.dataset.pl);else if(b.dataset.tour)stop(+b.dataset.tour);else if(b.dataset.go){home();nimGoal=null}});
-function setPanelCollapsed(m){document.body.classList.toggle('pmin',m);$('#tog').textContent=m?'Mostrar ficha':'Ocultar ficha'}
+function setPanelCollapsed(m){
+  document.body.classList.toggle('pmin',m);
+  $('#tog').textContent=m?'Mostrar ficha':'Ocultar ficha';
+  frameMap();
+}
 $('#tog').addEventListener('click',()=>setPanelCollapsed(!document.body.classList.contains('pmin')));
 /* Al girar el teléfono se recalculan estado de la ficha y encuadre de la cámara:
    en horizontal el mapa manda (ficha plegada); al volver a vertical, vuelve la ficha. */
@@ -1103,11 +1225,20 @@ let era=3,tr=null;
 $('#eb').innerHTML=ERAS.map((e,i)=>`<button data-era="${i}" aria-pressed="false"><b>${e.n}</b><small>${e.d}</small></button>`).join('');
 $('#eb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setEra(+b.dataset.era,true)});
 function setEra(i,fromUser){
-  if(i!==era)tr={t:0,from:uEra.value,to:i===0?0:1};
+  if(i!==era){
+    const rift=era===0&&i===1&&!reduce;
+    tr={t:0,from:uEra.value,to:i===0?0:1,rift};
+  }
   era=i;
   document.querySelectorAll('#eb button').forEach(b=>{b.setAttribute('aria-pressed',String(+b.dataset.era===i));b.classList.toggle('past',+b.dataset.era<i)});
   $('#et').innerHTML=`<i class="pulse" style="--p:${beatP[i]}s" title="Latido de Kor en esta era" aria-hidden="true"></i><span class="tx"></span>`;$('#et .tx').textContent=ERAS[i].t;
-  if(fromUser){tour=-1;nimGoal=null;if(selLb&&!selLb.eras.includes(i))sel(null);openEra();fly(0,0,4,ovD())}
+  if(fromUser){
+    tour=-1;nimGoal=null;if(selLb&&!selLb.eras.includes(i))sel(null);
+    openEra();
+    // En horizontal la ficha abierta tapa los botones para pasar al Llanto.
+    if((isShort()&&i===0)||(tr?.rift&&(isShort()||stage.clientWidth<=760)))setPanelCollapsed(true);
+    fly(0,0,4,ovD(),tr?.rift ? .8 : 1.7);
+  }
 }
 setEra(3);
 
@@ -1128,7 +1259,7 @@ function audioInit(){
 function thump(t,f,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(snd.master);o.start(t);o.stop(t+.45)}
 let heartVol=.5;
 function heartSound(P,a){const t=AC.currentTime+.02,v=Math.max(.02,heartVol*a);thump(t,58,v);thump(t+.16*P,50,v*.65)}
-function thunder(){const t=AC.currentTime+.3+Math.random()*.9,s=AC.createBufferSource();s.buffer=snd.tB;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();
+function thunder(t=AC.currentTime+.3+Math.random()*.9){const s=AC.createBufferSource();s.buffer=snd.tB;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();
   const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(snd.master);s.start(t);s.stop(t+3)}
 const CORONA=new THREE.Vector3(0,8,-58),HEART=new THREE.Vector3(0,15,-7);
 function mix(tt){
@@ -1170,12 +1301,14 @@ function refreshProbe(){
 }
 refreshProbe();
 const v=new THREE.Vector3(),_im=new THREE.Matrix4(),_is=new THREE.Vector3(),_q2=new THREE.Quaternion(),_e2=new THREE.Euler(),_ip=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
-function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
+function frameMap(){
+  const w=stage.clientWidth,h=stage.clientHeight;
   /* en horizontal las barras de arriba y abajo son simétricas: no hace falta descentrar */
   if(isShort())camera.setViewOffset(w,h,0,0,w,h);
   else if(w>760)camera.setViewOffset(w,h,Math.round($('#panel').offsetWidth/2),0,w,h);
-  else camera.setViewOffset(w,h,0,Math.round(h*.17),w,h);
+  else camera.setViewOffset(w,h,0,document.body.classList.contains('pmin')?0:Math.round(h*.17),w,h);
   camera.updateProjectionMatrix()}
+function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight,false);frameMap()}
 new ResizeObserver(resize).observe(stage);resize();
 renderer.setAnimationLoop(()=>{
   const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
@@ -1188,10 +1321,30 @@ renderer.setAnimationLoop(()=>{
     else if(qema>23&&dpr>1){dpr=Math.max(1,dpr-.2);renderer.setPixelRatio(dpr);qcool=120;qema=16.7}
     else if(qema<15.5&&dpr<DPR_CAP){dpr=Math.min(DPR_CAP,dpr+.2);renderer.setPixelRatio(dpr);qcool=120;qema=16.7}
   }
-  if(tr){tr.t=Math.min(1,tr.t+dt/(reduce?.01:1.8));
-    uEra.value=tr.from+(tr.to-tr.from)*ease(tr.t);
-    if(tr.t>=1){tr=null;refreshProbe()}}
-  const settled=!tr||tr.t>.5;
+  if(tr){
+    const duration=tr.rift ? riftDuration : (reduce ? .01 : 1.8);
+    tr.t=Math.min(1,tr.t+dt/duration);
+    if(tr.rift){
+      const t=tr.t*duration-impactAt;
+      if(uImpact.value<0&&t>=0&&sndOn){
+        thump(AC.currentTime,84,.38);
+        thunder(AC.currentTime);
+      }
+      uImpact.value=t;
+      // Termina de reunir el continente si se eligió El Llanto enseguida.
+      uEra.value=tr.from*(1-ss(-impactAt,-.72,t))+ss(.2,1.95,t);
+    }else{
+      uImpact.value=noImpact;
+      uEra.value=tr.from+(tr.to-tr.from)*ease(tr.t);
+    }
+    if(uImpact.value>0)uFront.value.set(uImpact.value,1);
+    else uFront.value.y=Math.max(0,uFront.value.y-dt/.32);
+    if(tr.t>=1){
+      uImpact.value=noImpact;uFront.value.y=0;
+      tr=null;refreshProbe();
+    }
+  }
+  const settled=!tr||tr.t>(tr.rift ? .77 : .5);
   for(const o of objs){const want=o.eras.includes(era)&&settled?1:0;o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
     if(o.sink){o.g.position.y+=(o.sink[era]-o.g.position.y)*Math.min(1,dt*(reduce?60:1.5))}}
   const fw=era>=1&&settled?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
@@ -1224,7 +1377,30 @@ renderer.setAnimationLoop(()=>{
   heartGlow.material.opacity=.2+.5*b*a;heartGlow.scale.set(22+16*b*a,22+16*b*a,1);
   // tormenta
   if(storm.visible){for(let i=0;i<RN;i++){rp[i*3+1]-=dt*28;if(rp[i*3+1]<0)rp[i*3+1]=34}rgeo.attributes.position.needsUpdate=true;clouds.rotation.y+=dt*.02}
-  if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
+  const impact=uImpact.value;
+  // En vertical el límite de distancia de OrbitControls recorta las islas
+  // laterales. Abrimos el objetivo solo mientras pasa la onda.
+  const wide=ss(-impactAt,-.52,impact)*(1-ss(1.95,riftDuration-impactAt,impact));
+  const zoom=1-wide*Math.max(0,1-camera.aspect*1.05);
+  if(camera.zoom!==zoom){
+    camera.zoom=Math.min(zoom,camera.zoom+dt*2);
+    camera.updateProjectionMatrix();
+  }
+  lightning.visible=strikeGlow.visible=impact>-.82&&impact<.05;
+  burst.visible=impact>0&&impact<2.65;
+  if(burst.visible)erupt(impact);
+  if(tr?.rift){
+    const strike=ss(-.82,-.68,impact)*(1-ss(-.58,.05,impact));
+    const blast=ss(-.16,.06,impact)*(1-ss(.06,1.15,impact));
+    lightning.material.opacity=strike;
+    strikeGlow.material.opacity=strike;
+    bolt.intensity=1800*strike;
+    flash=.18*strike+.16*blast;
+    heartLight.intensity+=1700*blast;
+    heartGlow.material.opacity+=.85*blast;
+    heartGlow.scale.addScalar(90*blast);
+    core.material.emissiveIntensity+=6*blast;
+  }else if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
   /* El rayo también ilumina el cielo, y el tinte cálido corresponde a la era 0:
      en El Abrazo el cielo está encendido, en La Sal queda frío. */
   {const skf=Math.max(0,flash)*2.2,wm=1-uEra.value;
