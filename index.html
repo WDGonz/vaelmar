@@ -217,7 +217,7 @@ body:not(.ready) .box{opacity:0;transform:translateY(10px)}
    - los paneles pasan a barras finas y la ficha arranca colapsada;
    - al abrirse, la ficha es un cajón lateral (deja ver la mitad izquierda del mapa)
      en vez de una hoja que sube desde abajo. */
-@media (max-height:560px), (pointer:coarse) and (max-height:820px) and (orientation:landscape){
+@media (max-height:560px), (min-width:761px) and (max-width:960px) and (orientation:landscape), (pointer:coarse) and (max-height:820px) and (orientation:landscape){
   #top{left:8px;right:8px;top:8px;width:auto;max-width:none;padding:6px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   #top h1{font-size:17px}
   #top>p{display:none}
@@ -270,7 +270,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Pantalla baja (teléfono o tableta en horizontal). Tiene que ser exactamente la
    misma condición que el @media del CSS: si no coinciden, el encuadre de la cámara
    y el layout se desincronizan. */
-const shortMQ=matchMedia('(max-height:560px), (pointer:coarse) and (max-height:820px) and (orientation:landscape)');
+const shortMQ=matchMedia('(max-height:560px), (min-width:761px) and (max-width:960px) and (orientation:landscape), (pointer:coarse) and (max-height:820px) and (orientation:landscape)');
 const isShort=()=>shortMQ.matches;
 /* Nivel de calidad: puntero grueso, pantalla angosta o pocos núcleos. Solo afecta
    a píxeles y a cuántas partículas se dibujan, nunca a la posición del mundo. */
@@ -636,22 +636,46 @@ waterMat.onBeforeCompile=sh=>{
 };
 const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),waterMat);
 water.rotation.x=-Math.PI/2;scene.add(water);
-/* Espuma costera en su propia capa: así puede latir con la marea. Antes iba
-   horneada en el color del agua y por definición no podía moverse. */
-const fc=document.createElement('canvas');fc.width=fc.height=256;
-{const WF=256;
- const g=fc.getContext('2d'),img=g.createImageData(WF,WF),d=img.data;
- for(let y=0;y<WF;y++)for(let x=0;x<WF;x++){
-   const wx=(x/WF-.5)*1200,wz=(y/WF-.5)*1200,dep=-groundAt(wx,wz);
-   const a=ss(.55,.06,dep)*(.55+.75*vn(wx*.35,wz*.35));
-   const i=(y*WF+x)*4;
-   d[i]=214;d[i+1]=238;d[i+2]=232;
-   d[i+3]=Math.min(255,Math.max(0,a*255))}
- g.putImageData(img,0,0)}
-const foamTex=new THREE.CanvasTexture(fc);foamTex.colorSpace=THREE.SRGBColorSpace;
-const foamMat=new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:.4,depthWrite:false});
-const foam=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),foamMat);
-foam.rotation.x=-Math.PI/2;foam.position.y=.04;scene.add(foam);
+/* Alturas de ambas eras en una textura. El frente de espuma avanza hacia
+   la orilla según la profundidad local y sigue el nivel de la marea. */
+const coastData=new Uint8Array(N*4);
+for(let i=0;i<N;i++){
+  coastData[4*i]=Math.round(255*THREE.MathUtils.clamp((hW[i]+8)/40,0,1));
+  coastData[4*i+1]=Math.round(255*THREE.MathUtils.clamp((hB[i]+8)/40,0,1));
+  coastData[4*i+2]=255*vn(pos.getX(i)*.38,pos.getZ(i)*.38);
+  coastData[4*i+3]=255;
+}
+const coastTex=new THREE.DataTexture(coastData,S+1,S+1);
+coastTex.minFilter=coastTex.magFilter=THREE.LinearFilter;
+coastTex.needsUpdate=true;
+const foamMat=new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{coast:{value:coastTex},time:uTime,sea:uEra,tide:{value:0},grid:{value:S}},
+  vertexShader:`
+    varying vec2 coord;
+    void main(){
+      coord=vec2(uv.x,1.0-uv.y);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+    }`,
+  fragmentShader:`
+    varying vec2 coord;
+    uniform sampler2D coast;
+    uniform float sea,time,tide,grid;
+    void main(){
+      vec3 data=texture2D(coast,(coord*grid+0.5)/(grid+1.0)).rgb;
+      float depth=tide+8.0-40.0*mix(data.r,data.g,sea);
+      float shallows=1.0-smoothstep(0.15,2.8,depth);
+      float wave=sin(depth*5.0+time*1.65+data.b*4.0+sin(coord.x*65.0));
+      float crest=smoothstep(0.55,1.0,wave);
+      float edge=1.0-smoothstep(0.0,0.48,depth);
+      float froth=(edge+crest*0.72)*(0.35+data.b*0.65);
+      vec3 tint=mix(vec3(0.02,0.72,0.64),vec3(0.91,1.0,0.97),min(froth,1.0));
+      gl_FragColor=vec4(tint,sea*shallows*(0.18+0.58*froth));
+      #include <colorspace_fragment>
+    }`
+});
+const foam=new THREE.Mesh(new THREE.PlaneGeometry(SIZE,SIZE),foamMat);
+foam.rotation.x=-Math.PI/2;foam.position.y=.04;foam.renderOrder=1;scene.add(foam);
 /* Brillos de la superficie: textura de destellos que se desliza despacio */
 const sc=document.createElement('canvas');sc.width=sc.height=256;
 {const g=sc.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,256,256);
@@ -914,7 +938,48 @@ const route=new THREE.Line(new THREE.BufferGeometry().setFromPoints(rpts),new TH
 route.computeLineDistances();scene.add(route);
 const nimae=new THREE.Group();
 nimae.add(new THREE.Mesh(new THREE.SphereGeometry(.9,12,10),new THREE.MeshBasicMaterial({color:'#ffd2b8'})),new THREE.PointLight('#ffb48a',14,18,1.2));
+const beacon=glow('#ff893d',8,.85);
+nimae.add(beacon);
 scene.add(nimae);
+
+/* Dos bandadas en un solo dibujo. Cada ala tiene un codo y una punta
+   que se retrasa al batir. Los vuelos alternan aleteos y planeos. */
+const gullCount=QL?5:11;
+const gullGeo=new THREE.BufferGeometry();
+const wings=new THREE.BufferAttribute(new Float32Array(gullCount*12*3),3);
+wings.setUsage(THREE.DynamicDrawUsage);
+gullGeo.setAttribute('position',wings);
+const gulls=new THREE.Mesh(gullGeo,new THREE.MeshBasicMaterial({
+  color:0xfff5cf,side:THREE.DoubleSide
+}));
+gulls.frustumCulled=false;
+scene.add(gulls);
+function flyGulls(t){
+  let vertex=0;
+  for(let i=0;i<gullCount;i++){
+    const west=i%2,j=i>>1;
+    const angle=t*.18+j*.19+west*3;
+    const c=Math.cos(angle),s=Math.sin(angle),radius=16+3*(j%3);
+    const x=(west?-44:42)+radius*c,z=(west?19:-24)+radius*s;
+    const y=16+1.4*j+2*Math.sin(angle*2);
+    const phase=t*6+i*2;
+    const flap=.58*Math.max(0,Math.sin(t*1.4+i));
+    const elbow=.22+flap*Math.sin(phase);
+    const tip=elbow-.15+flap*.7*Math.sin(phase-.8);
+    for(const side of [-1,1]){
+      const dx=c*side,dz=s*side;
+      wings.setXYZ(vertex++,x-.28*s,y,z+.28*c);
+      wings.setXYZ(vertex++,x+.32*s,y,z-.32*c);
+      wings.setXYZ(vertex++,x+.68*dx-.13*s,y+elbow,z+.68*dz+.13*c);
+      wings.copyAt(vertex, wings, vertex-1);
+      vertex++;
+      wings.setXYZ(vertex++,x+.32*s,y,z-.32*c);
+      wings.setXYZ(vertex++,x+1.45*dx+.45*s,y+tip,z+1.45*dz-.45*c);
+    }
+  }
+  wings.needsUpdate=true;
+}
+flyGulls(0);
 let nimU=0,nimGoal=null;
 
 /* ---------- Etiquetas ---------- */
@@ -1184,7 +1249,7 @@ renderer.setAnimationLoop(()=>{
   const wl=.34+.66*uEra.value;
   water.material.color.setScalar(wl);
   foam.position.y=water.position.y+.04;
-  foamMat.opacity=(.26+.16*Math.sin(now*.0006+Math.PI))*uEra.value;
+  foamMat.uniforms.tide.value=water.position.y;
   glint.position.y=water.position.y+.1;
   if(!reduce){stx.offset.x=tt*.004;stx.offset.y=tt*.0025;
     cloudTex.offset.x=(tt*.0016)%1;
@@ -1193,6 +1258,9 @@ renderer.setAnimationLoop(()=>{
     uXv.value.set(1,0,0).transformDirection(camera.matrixWorldInverse);
     uZv.value.set(0,0,1).transformDirection(camera.matrixWorldInverse);
     for(let i=0;i<CE;i++){cep[i*3+1]+=dt*ces[i];cep[i*3]+=Math.sin(tt*1.5+i)*dt*.5;if(cep[i*3+1]>hc+24)resetCE(i,false)}ceg.attributes.position.needsUpdate=true}
+  gulls.visible=era>0&&settled;
+  if(gulls.visible&&!reduce)flyGulls(tt);
+  if(!reduce)beacon.scale.setScalar(8+1.6*Math.sin(tt*2.8));
   // ruta
   route.visible=era===3;nimae.visible=era===3;
   if(nimae.visible){const L=rpts.length-1;
