@@ -10,6 +10,12 @@ Selecciona **El Llanto** y después **Las Chispas** con los botones del mapa o l
 
 Arrastra el mapa para retomar el control de la cámara o elige otra era para interrumpir la escena. Si has activado la reducción de movimiento en tu dispositivo, el mapa omite la animación y muestra el relato en la ficha de **Las Chispas**.
 
+## La Marea del Olvido
+
+Selecciona **Las Chispas** y después **La Sal** con los botones del mapa o las teclas `3` y `4`. Durante quince segundos, un eclipse oscurece la bahía, una ola hunde Orvane y la sal se extiende por el archipiélago. La última chispa llega a Puerto Garfio, donde empieza la ruta de Nimae. Activa **Sonido** para escuchar cómo las campanas se apagan bajo el agua y vuelve el latido de Kor.
+
+Arrastra el mapa para controlar la cámara durante la escena. Vuelve a elegir **La Sal** para saltar al final o pulsa **Seguir a Nimae** para empezar el recorrido. Con la reducción de movimiento activada, la ficha de **La Sal** muestra el relato y el mapa pasa directamente al presente.
+
 ## Estructura
 
 - `index.html`: el sitio completo (Three.js 0.160 desde CDN, sin compilación).

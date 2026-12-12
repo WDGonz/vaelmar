@@ -348,7 +348,8 @@ const CH=[
  {id:'voz',n:'La Voz de Sareth',pueblo:'Ninguno',papel:'Guardiana de la Puerta. Habla con la voz de quien uno perdió.',quiere:'Cobrar su recuerdo a cada viajero.',pl:'puerta'},
  {id:'thaal',n:'Thaal',pueblo:'Dios',papel:'Antagonista oculto. Susurra desde las tormentas.',quiere:'Que alguien rompa su última cadena.',pl:'hendidura'}
 ];
-const beatP=[1.1,1.5,1.7,2.6],beatA=[1.6,1.25,1.1,.6];
+// En La Sal, un minuto de mapa representa un día de Kor.
+const beatP=[1.1,1.5,1.7,60/9],beatA=[1.6,1.25,1.1,.6];
 
 /* ---------- Ruido y relieve ---------- */
 const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
@@ -555,7 +556,13 @@ geo.computeBoundingSphere();
 /* Tiempo en segundos respecto al estallido del corazón. Fuera de la
    Hendidura solo se interpola el relieve habitual de las dos eras. */
 const impactAt=1.25,riftDuration=4.4,noImpact=-10;
-const uEra={value:1},uImpact={value:noImpact};
+const uEra={value:1},uImpact={value:noImpact},uTide={value:-1};
+const bay=new THREE.Vector3(-50,0,23);
+const saltShader=`
+  uniform float uTide;
+  uniform vec3 uBay;
+  float saltAge(float r){return uTide-10.7-r/69.;}
+`;
 // El frente guarda tiempo y peso para poder interrumpir el hundimiento.
 const uFront={value:new THREE.Vector2(0,0)};
 const riftWave=`
@@ -566,7 +573,7 @@ const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:t
 terrainMat.onBeforeCompile=sh=>{
   sh.uniforms.uEra=uEra;
   sh.uniforms.uImpact=uImpact;
-  sh.uniforms.uFront=uFront;
+  sh.uniforms.uFront=uFront;sh.uniforms.uTide=uTide;sh.uniforms.uBay={value:bay};
   sh.vertexShader=riftWave+`
     attribute float hW, hB;
     attribute vec3 cW, cB;
@@ -589,8 +596,15 @@ terrainMat.onBeforeCompile=sh=>{
         vec3 transformed=vec3(position);
         transformed.y=mix(hW,hB,split)+lift;
         vLand=transformed;`);
-  sh.fragmentShader=riftWave+'varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
+  sh.fragmentShader=saltShader+riftWave+'varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
+    if(uTide>10.7 && vLand.y>0.){
+      float dist=length(vLand.xz-uBay.xz);
+      float age=saltAge(dist)+.035*sin(vLand.x*1.35)*cos(vLand.z*.96);
+      float crust=smoothstep(-.06,.03,age)*(1.-smoothstep(.08,1.6,age));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.83,.9),crust*.72);
+      totalEmissiveRadiance+=vec3(.28,.8,1.)*exp(-abs(age)*19.);
+    }
     if(uImpact>-.85 && uImpact<2.6 && vLand.y>0.){
       vec2 p=vLand.xz-vec2(0.,-7.);
       // La grieta sigue el canal de la Corona y gira hacia el cráter.
@@ -685,11 +699,12 @@ const uTime={value:0},uAmp={value:.25},
 const waterMat=new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25});
 waterMat.onBeforeCompile=sh=>{
   sh.uniforms.uImpact=uImpact;
+  sh.uniforms.uTide=uTide;sh.uniforms.uBay={value:bay};
   sh.uniforms.uBirth=uBirth;sh.uniforms.uDawn=uDawn;
   sh.uniforms.uTime=uTime;sh.uniforms.uAmp=uAmp;sh.uniforms.uXv=uXv;sh.uniforms.uZv=uZv;
   sh.vertexShader='varying vec3 vWPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader=riftWave+'uniform float uBirth;uniform float uDawn;varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
+  sh.fragmentShader=saltShader+riftWave+'uniform float uBirth;uniform float uDawn;varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
     sh.fragmentShader.replace('#include <normal_fragment_maps>',
 `#include <normal_fragment_maps>
 	{
@@ -707,6 +722,22 @@ waterMat.onBeforeCompile=sh=>{
       float wake=smoothstep(.02,.15,age)*(1.-smoothstep(.15,.6,age));
       totalEmissiveRadiance+=vec3(.32,1.5,1.65)*(crest+wake*(.14+.1*sin(age*49.)))
         *(.78+2.8*ripple.y)*(1.-smoothstep(1.4,2.6,uImpact));
+    }
+    if(uTide>=0.){
+      float horizon=smoothstep(320.,470.,length(cameraPosition-vWPos));
+      diffuseColor.a*=1.-horizon*smoothstep(0.,1.,uTide)*(1.-smoothstep(8.,11.,uTide));
+    }
+    if(uTide>4.){
+      vec2 p=vWPos.xz-uBay.xz;
+      float r=length(p);
+      float eddy=smoothstep(8.3,9.3,uTide)*(1.-smoothstep(10.3,12.3,uTide));
+      float noise=texture2D(normalMap,vNormalMapUv*2.).r-.5;
+      float winding=atan(p.y,p.x+.001)*3.+r*1.25+noise*4.+uTide*5.;
+      float swirl=smoothstep(.36,1.,sin(winding))*(1.-smoothstep(6.,22.,r));
+      float retreat=exp(-abs(r-14.+noise*4.)*.65)*smoothstep(4.,5.6,uTide)*(1.-smoothstep(5.6,7.,uTide));
+      float ice=exp(-abs(saltAge(r)) * 13.)*(1.-smoothstep(136.,188.,r));
+      totalEmissiveRadiance+=vec3(.23,.82,1.)*(.55*eddy*swirl+.6*retreat+.67*ice);
+      diffuseColor.a-=.4*smoothstep(9.,10.,uTide)*(1.-smoothstep(11.2,13.,uTide))*(1.-smoothstep(10.,23.,r));
     }
     if(uBirth>1.8 || uDawn>0.){
       vec2 p=vWPos.xz-vec2(0.,-7.);
@@ -983,26 +1014,50 @@ const chain=[];let chainMesh;
  g.position.set(x,gy(x,z),z);found(g,8.48)}
 
 /* Torre de Orvane: fuste torneado, rampa en espiral, corona de púas y ciudad alrededor */
-{const g=new THREE.Group(),iron=M('#3a3634',{metalness:.45,roughness:.55}),rust=M('#6b5a48',{metalness:.4}),bas=M('#7a6f58'),dome=M('#8a7a5c');
+const tower=new THREE.Group(),echoCity=new THREE.Group();
+let spiral;
+{const g=tower,iron=M('#3a3634',{metalness:.45,roughness:.55}),rust=M('#6b5a48',{metalness:.4}),bas=M('#7a6f58'),dome=M('#8a7a5c');
  const prof=[[3.6,0],[3.2,1],[2.6,2],[2.4,8],[2.95,8.3],[2.95,8.8],[2.2,9.1],[2,16],[2.5,16.3],[2.5,16.8],[1.8,17.1],[1.6,23],[2.05,23.3],[.6,26.5],[.05,27]].map(([r,y])=>new THREE.Vector2(r,y));
  g.add(new THREE.Mesh(new THREE.LatheGeometry(prof,10),iron));
  const hel=[];for(let i=0;i<=90;i++){const u=i/90,a=u*Math.PI*6;hel.push(new THREE.Vector3(Math.cos(a)*(2.9-u*.8),1+u*21,Math.sin(a)*(2.9-u*.8)))}
- g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hel),200,.22,5),rust));
+ const ramp=new THREE.CatmullRomCurve3(hel);
+ g.add(new THREE.Mesh(new THREE.TubeGeometry(ramp,200,.22,5),rust));
+ spiral=new THREE.Mesh(new THREE.TubeGeometry(ramp,200,.31,5),
+   new THREE.MeshBasicMaterial({color:0xff3612,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+ spiral.visible=false;g.add(spiral);
  for(let i=0;i<6;i++){const a=i/6*Math.PI*2;const sp=new THREE.Mesh(new THREE.ConeGeometry(.28,2.2,5),rust);sp.position.set(Math.cos(a)*1.7,24.4,Math.sin(a)*1.7);sp.rotation.z=-Math.cos(a)*.35;sp.rotation.x=Math.sin(a)*.35;g.add(sp)}
  const bdata=[],bdom=[];
  for(let i=0;i<18;i++){
-   const a=rnd()*Math.PI*2,r=5.5+rnd()*6.5,h=1.5+rnd()*3,w=1.6+rnd()*1.2,domeOn=rnd()<.4,rot=rnd()*3;
+   const a=rnd()*Math.PI*2,r=4.8+rnd()*4.8,h=2.3+rnd()*3.8,w=1.6+rnd()*1.2,domeOn=rnd()<.4,rot=rnd()*3;
    bdata.push({a,r,h,w,rot});if(domeOn)bdom.push({a,r,h,w,rot})}
  const im4=new THREE.Matrix4(),iq=new THREE.Quaternion(),ip=new THREE.Vector3(),is=new THREE.Vector3();
  const boxI=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),bas,bdata.length);
  const domeI=bdom.length?new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,5,0,Math.PI*2,0,Math.PI/2),dome,bdom.length):null;
  const archI=new THREE.InstancedMesh(new THREE.TorusGeometry(1.4,.3,6,12,Math.PI),bas,4);
- bdata.forEach((b,i)=>{iq.setFromAxisAngle(YA,b.rot);ip.set(Math.cos(b.a)*b.r,.2+b.h*.5,Math.sin(b.a)*b.r*.75);is.set(b.w,b.h,b.w);im4.compose(ip,iq,is);boxI.setMatrixAt(i,im4)});
+ const windows=new THREE.InstancedMesh(boxI.geometry,new THREE.MeshBasicMaterial({color:0xffba60}),bdata.length);
+ bdata.forEach((b,i)=>{
+   iq.setFromAxisAngle(YA,b.rot);
+   ip.set(Math.cos(b.a)*b.r,.2+b.h*.5,Math.sin(b.a)*b.r*.75);
+   is.set(b.w,b.h,b.w);boxI.setMatrixAt(i,im4.compose(ip,iq,is));
+   ip.y=.2+b.h*.78;is.set(b.w+.04,.23,b.w+.04);
+   windows.setMatrixAt(i,im4.compose(ip,iq,is));
+ });
+ g.add(windows);
  if(domeI)bdom.forEach((b,i)=>{iq.setFromAxisAngle(YA,b.rot);ip.set(Math.cos(b.a)*b.r,.2+b.h,Math.sin(b.a)*b.r*.75);is.setScalar(b.w*.5);im4.compose(ip,iq,is);domeI.setMatrixAt(i,im4)});
  for(let i=0;i<4;i++){const a=i/4*Math.PI*2+.4;iq.setFromAxisAngle(YA,-a);ip.set(Math.cos(a)*4.6,.2,Math.sin(a)*4.6*.75);is.set(1,1,1);im4.compose(ip,iq,is);archI.setMatrixAt(i,im4)}
  boxI.instanceMatrix.needsUpdate=archI.instanceMatrix.needsUpdate=true;if(domeI)domeI.instanceMatrix.needsUpdate=true;
  g.add(boxI,archI);if(domeI)g.add(domeI);
- g.position.set(-50,-20.5,23);found(g,8.64,{sink:[0,0,0,-20.5]})}
+ // Un eco de los edificios queda justo bajo el agua cuando el original
+ // atraviesa el fondo. Se dibuja antes del agua para que ésta lo filtre.
+ for(const part of [boxI,domeI,archI]){
+   if(!part)continue;
+   const echo=part.clone();
+   echo.material=new THREE.MeshBasicMaterial({color:0x89ebed,transparent:true,depthWrite:false});
+   echo.renderOrder=-1;echoCity.add(echo);
+ }
+ echoCity.position.copy(bay);echoCity.position.y=-5.15;echoCity.scale.y=.76;
+ echoCity.visible=false;scene.add(echoCity);
+ g.position.copy(bay);g.position.y=-20.5;found(g,8.64,{sink:[0,0,0,-20.5]})}
 
 /* Puerta de Sareth: columnas fusionadas + cristales instanciados */
 const crystals=[];let cryF=null;
@@ -1210,7 +1265,7 @@ const nightFog=scene.fog.color.clone(),dawnFog=C('#97634b');
 function birthLight(t,dt,tNow){
   const calm=ss(0,2,t)*(1-ss(7.2,10,t));
   const dusk=calm*(1-ss(3.2,8,t));
-  const day=t>=0?ss(7.6,9.8,t):Number(era===2);
+  const day=uTide.value>=0 ? 1-ss(0,2.2,uTide.value) : t>=0 ? ss(7.6,9.8,t) : Number(era===2);
   uDawn.value+=(day-uDawn.value)*Math.min(1,reduce?1:dt*4);
   if(Math.abs(day-uDawn.value)<.001)uDawn.value=day;
   const dawn=uDawn.value;
@@ -1233,7 +1288,10 @@ function birthLight(t,dt,tNow){
   heartGlow.scale.addScalar(pulse*57);
   heartGlow.material.opacity+=.7*pulse;
   core.material.emissiveIntensity+=pulse*4;
-  const [start,end,text]=verses.find(v=>t<v[1]);
+  showVerse(t,verses);
+}
+function showVerse(t,lines){
+  const [start,end,text]=lines.find(v=>t<v[1]);
   if(verse.textContent!==text)verse.textContent=text;
   verse.style.opacity=ss(start,start+.4,t)*(1-ss(end-.36,end,t));
 }
@@ -1249,6 +1307,223 @@ nimae.add(new THREE.Mesh(new THREE.SphereGeometry(.9,12,10),new THREE.MeshBasicM
 const beacon=glow('#ff893d',8,.85);
 nimae.add(beacon);
 scene.add(nimae);
+
+/* ---------- La Marea del Olvido (Las Chispas → La Sal) ---------- */
+const tideDuration=15;
+const tideVerses=[
+  [0,4.3,'Los hombres quisieron robar el fuego que les dio la vida.'],
+  [4.3,8.6,'Y Ondria reclamó aquello que todavía le pertenecía.'],
+  [8.6,12.3,'El mar devoró la ciudad. La sal devoró sus recuerdos.'],
+  [12.3,tideDuration,'Pero bajo la montaña, un corazón aún resiste…']
+];
+const tideFX=new THREE.Group();
+scene.add(tideFX);
+tideFX.visible=false;
+const eclipse=new THREE.Mesh(new THREE.PlaneGeometry(170,170),new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{t:uTide},
+  vertexShader:`
+    varying vec2 p;
+    void main(){
+      p=uv*2.-1.;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:`
+    uniform float t;
+    varying vec2 p;
+    void main(){
+      float r=length(p);
+      float a=atan(p.y,p.x);
+      float moon=length(p-vec2(mix(-.8,.025,smoothstep(2.45,3.65,t)),.012));
+      float disk=1.-smoothstep(.315,.33,r);
+      float corona=exp(-abs(r-.32)*12.)*(.86+.14*sin(17.*a+t));
+      vec3 light=vec3(1.,.47,.12)*corona+vec3(1.,.84,.54)*disk;
+      light=mix(vec3(.004,.009,.016),light,smoothstep(.29,.3,moon));
+      gl_FragColor=vec4(light,max(disk,corona)*smoothstep(.5,1.6,t)*(1.-smoothstep(4.2,6.,t)));
+      #include <colorspace_fragment>
+    }`
+}));
+eclipse.renderOrder=-.5;
+tideFX.add(eclipse);
+const redCrown=glow('#ff3e18',20,0);
+redCrown.position.copy(bay);redCrown.position.y=24;
+tideFX.add(redCrown);
+
+// Eje Z local hacia la bahía. La superficie remonta desde el fondo,
+// se curva sobre sí misma en la cresta y rompe al pie de la torre.
+const surge=new THREE.Group();
+surge.position.copy(bay);surge.rotation.y=-.78;
+tideFX.add(surge);
+const amplitude={value:0};
+const breaker=new THREE.Mesh(new THREE.PlaneGeometry(180,1,QL?84:150,QL?22:40),
+  new THREE.ShaderMaterial({
+    uniforms:{t:uTide,height:amplitude,seaNoise:{value:wnm}},
+    transparent:true,side:THREE.DoubleSide,
+    vertexShader:`
+      uniform float t,height;
+      varying vec2 v;
+      varying float rise;
+      void main(){
+        float x=position.x;
+        float f=uv.y;
+        float top=smoothstep(0.,.71,f)*(1.-smoothstep(.71,1.,f));
+        float swell=.88+.075*sin(.32*x+t*3.)+.05*sin(x*1.17-t*5.);
+        rise=top*swell*(1.-smoothstep(54.,90.,abs(x)));
+        float z=-42.+53.*f+top*(9.+sin(x*.2+4.*t))+.0013*x*x;
+        vec3 pos=vec3(x,rise*height-1.,z);
+        v=vec2(x,f);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+      }`,
+    fragmentShader:`
+      uniform float t;
+      uniform sampler2D seaNoise;
+      varying vec2 v;
+      varying float rise;
+      void main(){
+        vec2 uv=vec2(v.x*.041,v.y*1.4+t*.33);
+        vec2 flow=texture2D(seaNoise,uv).rg-.5;
+        float foam=texture2D(seaNoise,uv*vec2(3.7,1.9)+flow+.12*t).r;
+        float edge=smoothstep(.61,.85,rise+flow.r*.42+foam*.21);
+        float veins=smoothstep(.58,.76,foam)*smoothstep(.07,.73,rise);
+        vec3 color=mix(vec3(.002,.058,.095),vec3(.008,.48,.55),rise);
+        color=mix(color,vec3(.84,1.,1.),min(1.,edge+.57*veins));
+        gl_FragColor=vec4(color,smoothstep(.01,.25,rise)*.96);
+        #include <colorspace_fragment>
+      }`
+  }));
+breaker.frustumCulled=false;breaker.renderOrder=2;
+surge.add(breaker);
+
+// Una nube sirve de espuma, burbujas en espiral y finalmente polvo de sal.
+const specks=Array.from({length:QL?420:1200},()=>({x:rnd(),y:rnd(),z:rnd()}));
+const speckGeo=new THREE.BufferGeometry();
+const speckPos=new THREE.BufferAttribute(new Float32Array(specks.length*3),3).setUsage(THREE.DynamicDrawUsage);
+speckGeo.setAttribute('position',speckPos);
+const spray=new THREE.Points(speckGeo,new THREE.PointsMaterial({
+  map:glowTex,color:0xd9ffff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false
+}));
+spray.frustumCulled=false;spray.renderOrder=3;tideFX.add(spray);
+function drawSpray(t){
+  const dust=ss(10.6,11.6,t);
+  const bubbles=ss(8.9,9.3,t)*(1-dust);
+  spray.material.opacity=ss(6,6.9,t)*(1-ss(13,14.9,t))*(1-.76*bubbles);
+  spray.material.size=t<9?1.75:1.1;
+  for(let i=0;i<specks.length;i++){
+    const {x,y,z}=specks[i];
+    if(t<9){
+      const dx=(x-.5)*116,u=(y+t*1.65)%1;
+      const h=amplitude.value*(.88+.075*Math.sin(.32*dx+t*3)+.05*Math.sin(dx*1.17-t*5));
+      const dz=4.6+u*8+dx*dx*.0013;
+      speckPos.setXYZ(i,surge.position.x+dx*Math.cos(.78)-dz*Math.sin(.78),
+        h-1+u*(1-u)*z*22-u*u*5,surge.position.z+dx*Math.sin(.78)+dz*Math.cos(.78));
+    }else{
+      const a=x*6.28+t*(1.8-y),r=y*16+2;
+      const u=(z+t*.77)%1;
+      speckPos.setXYZ(i,bay.x+Math.cos(a)*r+dust*(x*202-54),
+        u*(1-u)*(5+26*y)+dust*(z*36+Math.sin(a)),bay.z+Math.sin(a)*r+dust*(y*148-96));
+    }
+  }
+  speckPos.needsUpdate=true;
+}
+
+const shards=[];
+for(let i=0;i<1300&&shards.length<(QL?115:280);i++){
+  const x=rnd()*210-100,z=rnd()*140-72,y=groundAt(x,z);
+  if(y<.25||y>7)continue;
+  shards.push({x,y,z,at:10.7+Math.hypot(x-bay.x,z-bay.z)/69,size:1.8+rnd()*4.5});
+}
+const saltPillars=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5).translate(0,.5,0),
+  new THREE.MeshStandardMaterial({color:0xe7ffff,emissive:0x5687a1,flatShading:true}),shards.length);
+saltPillars.frustumCulled=false;tideFX.add(saltPillars);
+function crystallize(t){
+  for(let i=0;i<shards.length;i++){
+    const c=shards[i],age=t-c.at;
+    const h=c.size*ss(0,.28,age)*(1-ss(.5,1.65,age));
+    if(h<=0)continue;
+    _q2.setFromEuler(_e2.set(.35*Math.sin(i),i,.42*Math.cos(i)));
+    _im.compose(_ip.set(c.x,c.y-.26,c.z),_q2,_is.set(h*.17,h,h*.17));
+    saltPillars.setMatrixAt(saltPillars.count++,_im);
+  }
+  saltPillars.instanceMatrix.needsUpdate=true;
+}
+
+// La última brasa cruza la bahía y entrega su luz al marcador de Nimae.
+const survivor=glow('#ffbe42',16,1);
+survivor.add(glow('#fff4bf',.35,1));
+const emberTrail=sparkGeometry(52);
+const emberPath=new THREE.Points(emberTrail,new THREE.PointsMaterial({...golden,map:glowTex,size:4}));
+emberPath.frustumCulled=false;
+tideFX.add(survivor,emberPath);
+function lastEmber(t){
+  const p=emberTrail.attributes.position,c=emberTrail.attributes.color;
+  for(let i=0;i<p.count;i++){
+    const f=i/p.count,u=ss(11.35,14.35,t-f*.58),arc=4*u*(1-u);
+    _ip.lerpVectors(bay,rpts[0],u);
+    _ip.y+=7*(1-u)+.6*u+21*arc;
+    _ip.z+=arc*(20+4*Math.sin(u*7));
+    if(i===0)survivor.position.copy(_ip);
+    p.setXYZ(i,_ip.x,_ip.y,_ip.z);
+    const k=(1-f)**2*ss(10.6,11.35,t)*(1-ss(14.35,14.97,t));
+    c.setXYZ(i,k,k*.56,k*.1);
+  }
+  p.needsUpdate=c.needsUpdate=true;
+  survivor.material.opacity=ss(10.6,11.35,t)*(1-ss(14.35,14.8,t));
+  survivor.children[0].material.opacity=survivor.material.opacity;
+}
+
+const coldSky=C('#081d33'),coldSun=C('#b7e5ff');
+function drawTide(t){
+  const active=t>=0;
+  tideFX.visible=active;
+  spiral.visible=t>1.7&&t<8.9;
+  echoCity.visible=t>9.3&&t<12.9;
+  clouds2.material.opacity=.85;
+  const dark=ss(.3,2.6,t)*(1-ss(10.7,14.9,t));
+  if(!QL)waterMat.envMapIntensity=.9-.68*dark;
+  if(!active)return;
+  showVerse(t,tideVerses);
+  sun.intensity*=1-.7*dark;
+  sun.color.lerp(coldSun,dark);
+  scene.fog.color.lerp(coldSky,dark);
+  sky.material.color.multiplyScalar(1-.68*dark);
+  clouds2.material.opacity=.85+.15*dark;
+  waterMat.color.multiplyScalar(1-.4*dark);
+  const charge=ss(1.7,4.3,t)*(1-ss(5.1,8.3,t));
+  spiral.geometry.setDrawRange(0,30*Math.floor(200*ss(1.7,4.3,t)));
+  spiral.material.opacity=.9*(1-ss(5.1,8.9,t));
+  redCrown.material.opacity=charge;
+  const beat=ss(4.05,4.43,t)*(1-ss(4.43,5.45,t));
+  heartLight.intensity+=beat*1900;
+  heartGlow.scale.addScalar(91*beat);
+  heartGlow.material.opacity+=.8*beat;
+  core.material.emissiveIntensity+=6*beat;
+  for(let i=0;i<fires.length;i++)fires[i].scale.y*=1+beat*.65*Math.sin(36*t+i);
+  for(const m of echoCity.children)m.material.opacity=.62*ss(9.3,10.2,t)*(1-ss(11.2,12.9,t));
+  surge.visible=t>5.65&&t<9.45;
+  surge.position.z=bay.z+(t-8.9)*44;
+  amplitude.value=30*ss(5.65,7.65,t)*(1-ss(8.45,9.45,t));
+  spray.visible=t>6&&t<14.9;
+  if(spray.visible)drawSpray(t);
+  saltPillars.count=0;
+  if(t>10.7)crystallize(t);
+  survivor.visible=emberPath.visible=t>10.6;
+  if(survivor.visible)lastEmber(t);
+}
+function followTide(t){
+  const approach=ss(.85,3.25,t),leave=ss(10.2,13.65,t);
+  const k=approach*(1-leave);
+  const delta=Math.atan2(Math.sin(-.78-tr.az),Math.cos(-.78-tr.az));
+  const az=tr.az+delta*k;
+  const pitch=.735-k*(.56-.33*ss(4.5,8.75,t)-.32*ss(8.65,10.35,t));
+  const d=THREE.MathUtils.lerp(Math.min(ovD(),controls.maxDistance),78+22*ss(5,7.8,t)-31*ss(8.6,10.35,t),k);
+  controls.target.set(bay.x*k,k*(11-7*ss(8.9,10.65,t)),4+(bay.z-4)*k);
+  camera.position.set(d*Math.sin(az)*Math.cos(pitch),d*Math.sin(pitch),d*Math.cos(az)*Math.cos(pitch)).add(controls.target);
+}
+function placeEclipse(t){
+  eclipse.visible=t>.5&&t<6;
+  if(!eclipse.visible)return;
+  eclipse.position.copy(camera.position).add(_ip.set(508,54,-360));
+  eclipse.quaternion.copy(camera.quaternion);
+}
 
 /* Dos bandadas en un solo dibujo. Cada ala tiene un codo y una punta
    que se retrasa al batir. Los vuelos alternan aleteos y planeos. */
@@ -1302,13 +1577,13 @@ let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if
 let fl=null;
 const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
 function fly(x,y,z,dist,dur,az0){
-  if(tr?.birth)tr.follow=false;
+  if(tr?.follow)tr.follow=false;
   const az=az0!==undefined?az0:Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
   fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:(dur||1.7)};
 }
 controls.addEventListener('start',()=>{
   fl=null;
-  if(tr?.birth)tr.follow=false;
+  if(tr?.follow)tr.follow=false;
 });
 // Tras el vuelo de entrada, acompañar la primera chispa sin bloquear el giro.
 function followFirst(t){
@@ -1330,9 +1605,9 @@ function home(){
 function openEra(){
   tour=-1;sel(null);
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">Era ${era+1} de 4 · ${ERAS[era].d}</p><h2>${ERAS[era].n}</h2><p class="lg">${ERAS[era].t}</p>`;
-  if(era===2&&reduce){
+  if((era===2||era===3)&&reduce){
     const story=document.createElement('p');
-    story.textContent=verses.map(v=>v[2]).join(' ');
+    story.textContent=(era===2?verses:tideVerses).map(v=>v[2]).join(' ');
     pc.append(story);
   }
   showPanel();
@@ -1353,7 +1628,7 @@ function openCh(id){
   pc.scrollTop=0;showPanel();
 }
 function stop(i){
-  if(i<0||i>=STOPS.length)return;tour=i;if(era!==3)setEra(3);
+  if(i<0||i>=STOPS.length)return;tour=i;if(era!==3||tr?.tide)setEra(3);
   const s=STOPS[i],r=REG.find(q=>q.id===s.r);sel(s.lb);
   pc.innerHTML=`<div class="seg" aria-hidden="true">${STOPS.map((_,k)=>`<i${k<=i?' class="d"':''}></i>`).join('')}</div><p class="kick">Ruta de Nimae · parada ${i+1} de ${STOPS.length}</p><h2>${s.n}</h2><p class="kick" style="margin-bottom:.8em!important">${dot(r.c)}${r.n}</p><p class="lg">${s.t}</p><div class="tn"><button class="btn" data-tour="${i-1}"${i?'':' disabled'}>Anterior</button>${i<STOPS.length-1?`<button class="btn pri" data-tour="${i+1}">Siguiente</button>`:'<button class="btn pri" data-end="1">Terminar el recorrido</button>'}</div><button class="back" data-go="home">Salir del recorrido</button>`;
   nimGoal=stopIdx[i];fly(s.x,gy(s.x,s.z)+2,s.z,42);showPanel();
@@ -1435,11 +1710,16 @@ let era=3,tr=null;
 $('#eb').innerHTML=ERAS.map((e,i)=>`<button data-era="${i}" aria-pressed="false"><b>${e.n}</b><small>${e.d}</small></button>`).join('');
 $('#eb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setEra(+b.dataset.era,true)});
 function setEra(i,fromUser){
-  if(i!==era){
+  if(i!==era||tr?.tide){
+    const skipTide=tr?.tide&&i===era;
+    if(skipTide)tower.position.y=-20.5;
+    const tide=!!fromUser&&era===2&&i===3&&!reduce;
+    if(tide)nimU=0;
+    if(tr?.tide&&snd)cancelTideSound();
     const rift=era===0&&i===1&&!reduce;
     const birth=era===1&&i===2&&!reduce;
-    tr={t:0,from:uEra.value,to:i===0?0:1,rift,birth};
-    timeline.classList.toggle('telling',birth);
+    tr={t:skipTide?1:0,from:uEra.value,to:i===0?0:1,rift,birth,tide};
+    timeline.classList.toggle('telling',birth||tide);
     verse.textContent='';
   }
   era=i;
@@ -1450,9 +1730,9 @@ function setEra(i,fromUser){
     openEra();
     // Dejar las eras accesibles en horizontal y el cielo libre en vertical.
     const compact=isShort()||stage.clientWidth<=760;
-    if((isShort()&&i<=1)||(compact&&(tr?.rift||tr?.birth)))setPanelCollapsed(true);
-    fly(0,0,4,ovD(),tr?.rift ? .8 : 1.7);
-    if(tr?.birth){tr.follow=true;tr.az=controls.getAzimuthalAngle()}
+    if((isShort()&&i<=2)||(compact&&(tr?.rift||tr?.birth||tr?.tide)))setPanelCollapsed(true);
+    fly(0,0,4,ovD(),tr?.rift||tr?.tide ? .8 : 1.7);
+    if(tr?.birth||tr?.tide){tr.follow=true;tr.az=controls.getAzimuthalAngle()}
   }
 }
 setEra(3);
@@ -1463,7 +1743,8 @@ function noiseBuf(sec,brown){const len=AC.sampleRate*sec,b=AC.createBuffer(1,len
 function loopSrc(buf){const s=AC.createBufferSource();s.buffer=buf;s.loop=true;s.start();return s}
 function audioInit(){
   AC=new (window.AudioContext||window.webkitAudioContext)();
-  const master=AC.createGain();master.gain.value=0;master.connect(AC.destination);
+  const master=AC.createGain(),hush=AC.createGain();
+  master.gain.value=0;master.connect(hush).connect(AC.destination);
   const seaF=AC.createBiquadFilter();seaF.type='lowpass';seaF.frequency.value=520;const seaG=AC.createGain();seaG.gain.value=.4;
   loopSrc(noiseBuf(6,true)).connect(seaF).connect(seaG).connect(master);
   const wF=AC.createBiquadFilter();wF.type='bandpass';wF.frequency.value=700;wF.Q.value=1.1;const wG=AC.createGain();wG.gain.value=.03;
@@ -1473,21 +1754,77 @@ function audioInit(){
   const fireF=AC.createBiquadFilter(),fireG=AC.createGain();
   fireF.type='bandpass';fireF.frequency.value=1650;fireF.Q.value=.8;fireG.gain.value=0;
   loopSrc(tB).connect(fireF).connect(fireG).connect(master);
-  snd={master,seaG,seaF,wF,wG,tB,fireG};
+  snd={master,hush,seaG,seaF,wF,wG,tB,fireG,tideGain:null};
 }
-function thump(t,f,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(snd.master);o.start(t);o.stop(t+.45)}
+function thump(t,f,v,out=snd.master){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(out);o.start(t);o.stop(t+.45)}
 let heartVol=.5;
 function heartSound(P,a){const t=AC.currentTime+.02,v=Math.max(.02,heartVol*a);thump(t,58,v);thump(t+.16*P,50,v*.65)}
-function thunder(t=AC.currentTime+.3+Math.random()*.9){const s=AC.createBufferSource();s.buffer=snd.tB;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();
-  const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(snd.master);s.start(t);s.stop(t+3)}
+// Las campanas pierden sus armónicos altos conforme se hunde Orvane.
+function ringBell(depth){
+  const now=AC.currentTime;
+  const filter=AC.createBiquadFilter();
+  filter.frequency.value=2600-2380*depth;
+  filter.connect(snd.tideGain);
+  for(const ratio of [1,2.01,2.74,4.08,5.43]){
+    const tone=AC.createOscillator(),gain=AC.createGain();
+    tone.frequency.value=196*ratio;
+    gain.gain.setValueAtTime(0,now);
+    gain.gain.linearRampToValueAtTime(.085/ratio,now+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+2.5/Math.sqrt(ratio));
+    tone.connect(gain).connect(filter);
+    tone.start(now);tone.stop(now+2.55);
+  }
+}
+function cancelTideSound(){
+  if(snd.tideGain){
+    snd.tideGain.gain.setTargetAtTime(0,AC.currentTime,.012);
+    snd.tideGain=null;
+  }
+  snd.hush.gain.setTargetAtTime(1,AC.currentTime,.025);
+}
+// El hierro cruje en ráfagas cada vez más graves al ceder los cimientos.
+function groan(){
+  const now=AC.currentTime;
+  const src=AC.createBufferSource(),filter=AC.createBiquadFilter(),gain=AC.createGain();
+  src.buffer=snd.tB;
+  filter.type='bandpass';filter.Q.value=13;
+  filter.frequency.setValueAtTime(480,now);
+  filter.frequency.exponentialRampToValueAtTime(108,now+1.15);
+  gain.gain.value=0;
+  for(const gap of [0,.12,.22,.31,.39,.53,.74]){
+    gain.gain.linearRampToValueAtTime(.65,now+gap+.015);
+    gain.gain.exponentialRampToValueAtTime(.001,now+gap+.078);
+  }
+  src.connect(filter).connect(gain).connect(snd.tideGain);
+  src.start(now);src.stop(now+.85);
+}
+function tideSound(prev,t){
+  if(!snd.tideGain){
+    snd.tideGain=AC.createGain();
+    snd.tideGain.connect(snd.master);
+  }
+  for(const at of [3.1,6.25,8.9,9.65,10.35]){
+    if(prev<at&&t>=at)ringBell(ss(8.75,10.4,at));
+  }
+  if(prev<4.4&&t>=4.4)thump(AC.currentTime,74,.4,snd.tideGain);
+  if(prev<8.82&&t>=8.82)thunder(AC.currentTime,snd.tideGain);
+  if(prev<9.17&&t>=9.17)groan();
+  if(prev<13.3&&t>=13.3)thump(AC.currentTime,53,.27,snd.tideGain);
+  const quiet=ss(11.5,12,t)*(1-ss(13.05,13.28,t));
+  snd.hush.gain.setTargetAtTime(1-quiet,AC.currentTime,.035);
+}
+function thunder(t=AC.currentTime+.3+Math.random()*.9,out=snd.master){const s=AC.createBufferSource();s.buffer=snd.tB;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=AC.createGain();
+  const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(out);s.start(t);s.stop(t+3)}
 const CORONA=new THREE.Vector3(0,8,-58),HEART=new THREE.Vector3(0,15,-7);
 function mix(tt){
   const t=uBirth.value,fire=ss(2.8,3.45,t)*(1-ss(5.8,9.9,t));
   const calm=ss(0,1.9,t)*(1-ss(5,9,t));
   const T=AC.currentTime,zoom=camera.position.distanceTo(controls.target),near=Math.max(.35,Math.min(1,1.6-zoom/120));
-  snd.fireG.gain.setTargetAtTime(fire*(.29+.08*Math.sin(19*t)+.045*Math.sin(38*t)),T,.04);
-  snd.seaG.gain.setTargetAtTime((1-.85*calm)*(.28+.14*Math.sin(tt*.55)+.06*Math.sin(tt*1.7))*(.7+.3*near),T,.3);
-  snd.seaF.frequency.setTargetAtTime(420+180*Math.sin(tt*.55),T,.3);
+  const tide=uTide.value,roar=ss(5.8,8.9,tide)*(1-ss(9,11,tide));
+  const salt=ss(10.5,11,tide)*(1-ss(11.2,11.8,tide));
+  snd.fireG.gain.setTargetAtTime(fire*(.29+.08*Math.sin(19*t)+.045*Math.sin(38*t))+salt*(.24+.2*Math.sin(tide*73)),T,.04);
+  snd.seaG.gain.setTargetAtTime(.94*roar+(1-.85*calm)*(.28+.14*Math.sin(tt*.55)+.06*Math.sin(tt*1.7))*(.7+.3*near),T,.3);
+  snd.seaF.frequency.setTargetAtTime(420+180*Math.sin(tt*.55)+1550*roar,T,.3);
   const dc=controls.target.distanceTo(CORONA),storm=era>0?Math.max(0,1-dc/80):0;
   snd.wG.gain.setTargetAtTime(.025+.22*storm*near+.08*fire,T,.4);
   snd.wF.frequency.setTargetAtTime(520+320*Math.sin(tt*.31)+200*Math.sin(tt*.9),T,.4);
@@ -1495,6 +1832,7 @@ function mix(tt){
 }
 $('#bt-snd').addEventListener('click',async()=>{
   try{if(!AC)audioInit();await AC.resume();sndOn=!sndOn;snd.master.gain.setTargetAtTime(sndOn?.85:0,AC.currentTime,.25);
+    if(!sndOn)cancelTideSound();
     $('#bt-snd').setAttribute('aria-pressed',String(sndOn))}
   catch(e){$('#snd-t').textContent='Sonido no disponible';$('#bt-snd').disabled=true}
 });
@@ -1544,8 +1882,9 @@ renderer.setAnimationLoop(()=>{
     else if(qema>23&&dpr>1){dpr=Math.max(1,dpr-.2);renderer.setPixelRatio(dpr);qcool=120;qema=16.7}
     else if(qema<15.5&&dpr<DPR_CAP){dpr=Math.min(DPR_CAP,dpr+.2);renderer.setPixelRatio(dpr);qcool=120;qema=16.7}
   }
+  let updateProbe=false;
   if(tr){
-    const duration=tr.birth ? birthDuration : tr.rift ? riftDuration : (reduce ? .01 : 1.8);
+    const duration=tr.tide ? tideDuration : tr.birth ? birthDuration : tr.rift ? riftDuration : (reduce ? .01 : 1.8);
     tr.t=Math.min(1,tr.t+dt/duration);
     if(tr.rift){
       const t=tr.t*duration-impactAt;
@@ -1558,31 +1897,39 @@ renderer.setAnimationLoop(()=>{
       uEra.value=tr.from*(1-ss(-impactAt,-.72,t))+ss(.2,1.95,t);
     }else{
       uImpact.value=noImpact;
-      const progress=tr.birth?ss(0,.17,tr.t):ease(tr.t);
+      const progress=tr.tide ? ss(0,.08,tr.t) : tr.birth ? ss(0,.17,tr.t) : ease(tr.t);
       uEra.value=tr.from+(tr.to-tr.from)*progress;
     }
     if(uImpact.value>0)uFront.value.set(uImpact.value,1);
     else uFront.value.y=Math.max(0,uFront.value.y-dt/.32);
     if(tr.t>=1){
       uImpact.value=noImpact;uFront.value.y=0;
-      if(tr.birth){
+      if(tr.birth||tr.tide){
         timeline.classList.remove('telling');verse.textContent='';
       }
-      tr=null;refreshProbe();
+      if(tr.tide&&snd)cancelTideSound();
+      tr=null;updateProbe=true;
     }
   }
+  const tide=tr?.tide ? tr.t*tideDuration : -1;
+  const prevTide=uTide.value;
+  uTide.value=tide;
   const birth=tr?.birth ? tr.t*birthDuration : -1;
   const prevBirth=uBirth.value;
   uBirth.value=birth;
   if(birth>=0||prevBirth>=0)drawSparks(birth);
-  const settled=!tr||tr.t>(tr.birth ? .96 : tr.rift ? .77 : .5);
-  const landscape=settled||birth>=0;
+  const settled=!tr||tr.t>(tr.tide ? .98 : tr.birth ? .96 : tr.rift ? .77 : .5);
+  const landscape=settled||birth>=0||tide>=0;
   for(const o of objs){
     let want=o.eras.includes(era)&&landscape?1:0;
     if(birth>=0&&o.arrival)want=ss(o.arrival,o.arrival+.55,birth);
     o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));
     o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
-    if(o.sink){o.g.position.y+=(o.sink[era]-o.g.position.y)*Math.min(1,dt*(reduce?60:1.5))}}
+    if(o.sink){
+      if(tide>=1.75)o.g.position.y=o.sink[3]*ss(8.83,10.95,tide);
+      else o.g.position.y+=((tide>=0?0:o.sink[era])-o.g.position.y)*Math.min(1,dt*(reduce?60:tide>=0?5:1.5));
+    }
+  }
   const fw=era>=1&&landscape?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
   templeLight.intensity=12+Math.random()*3;
   const tt=now*.001;
@@ -1606,10 +1953,13 @@ renderer.setAnimationLoop(()=>{
   cryF.instanceMatrix.needsUpdate=true;
   if(snd&&sndOn)mix(tt);
   // latido
+  if(prevTide<13.3&&tide>=13.3)bt=0;
   bt+=dt;const P=beatP[era],ph=(bt%P)/P,a=beatA[era];
-  const g=x=>Math.exp(-x*x*196),b=g(ph)+.6*g(ph-.16)+g(ph-1);
+  const g=x=>Math.exp(-x*x*196);
+  const b=tide>=0&&tide<13.3 ? 0 : g(ph)+.6*g(ph-.16)+g(ph-1);
   if(sndOn){
-    if(birth>=0){
+    if(tide>=0)tideSound(prevTide,tide);
+    else if(birth>=0){
       if(prevBirth<2&&birth>=2)thump(AC.currentTime,61,.26);
       if(prevBirth<3&&birth>=3)thump(AC.currentTime,78,.38);
       if(prevBirth<templeSite.arrival&&birth>=templeSite.arrival)thump(AC.currentTime,392,.07);
@@ -1623,7 +1973,8 @@ renderer.setAnimationLoop(()=>{
   const impact=uImpact.value;
   // En vertical el límite de distancia de OrbitControls recorta las islas
   // laterales. Abrimos el objetivo solo mientras pasa la onda.
-  const wide=birth>=0 ? ss(0,1.7,birth)*(1-ss(8.7,10,birth))
+  const wide=tide>=0 ? ss(0,1.7,tide)*(1-ss(14.3,15,tide))
+    : birth>=0 ? ss(0,1.7,birth)*(1-ss(8.7,10,birth))
     : ss(-impactAt,-.52,impact)*(1-ss(1.95,riftDuration-impactAt,impact));
   const zoom=1-wide*Math.max(0,1-camera.aspect*1.05);
   if(camera.zoom!==zoom){
@@ -1644,7 +1995,7 @@ renderer.setAnimationLoop(()=>{
     heartGlow.material.opacity+=.85*blast;
     heartGlow.scale.addScalar(90*blast);
     core.material.emissiveIntensity+=6*blast;
-  }else if(era>0&&!reduce&&birth<0){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
+  }else if(era>0&&!reduce&&birth<0&&tide<0){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
   /* El rayo también ilumina el cielo, y el tinte cálido corresponde a la era 0:
      en El Abrazo el cielo está encendido, en La Sal queda frío. */
   {const skf=Math.max(0,flash)*2.2,wm=1-uEra.value;
@@ -1664,11 +2015,13 @@ renderer.setAnimationLoop(()=>{
       const a=Math.random()*Math.PI*2,el=.32+Math.random()*.5;
       ssP.set(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el)).multiplyScalar(780);
       ssD.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).cross(ssP).normalize()}}
-  water.position.y=reduce?0:Math.sin(now*.0006)*.3;
+  const ebb=ss(4.45,6.15,tide)*(1-ss(7.65,8.94,tide));
+  water.position.y=reduce?0:Math.sin(now*.0006)*.3-2.4*ebb;
   /* el agua se apaga en la era 0: antes de las lágrimas de Ondria no hay mar */
   const wl=.34+.66*uEra.value;
   water.material.color.setScalar(wl);
   birthLight(birth,dt,tt);
+  if(tide>=0||prevTide>=0)drawTide(tide);
   foam.position.y=water.position.y+.04;
   foamMat.uniforms.tide.value=water.position.y;
   glint.position.y=water.position.y+.1;
@@ -1683,13 +2036,18 @@ renderer.setAnimationLoop(()=>{
   if(gulls.visible&&!reduce)flyGulls(tt);
   if(!reduce)beacon.scale.setScalar(8+1.6*Math.sin(tt*2.8));
   // ruta
-  route.visible=era===3;nimae.visible=era===3;
+  route.visible=era===3&&(tide<0||tide>13.95);
+  route.geometry.setDrawRange(0,tide<0?rpts.length:Math.ceil(rpts.length*ss(13.95,14.96,tide)));
+  nimae.visible=era===3&&(tide<0||tide>=14.35);
   if(nimae.visible){const L=rpts.length-1;
-    if(nimGoal!==null){nimU+=(nimGoal-nimU)*Math.min(1,dt*1.6)}else{nimU=(nimU+dt*3)%L}
+    if(nimGoal!==null){nimU+=(nimGoal-nimU)*Math.min(1,dt*1.6)}else if(tide<0){nimU=(nimU+dt*3)%L}
     const i0=Math.floor(nimU),f=nimU-i0;nimae.position.lerpVectors(rpts[Math.min(i0,L)],rpts[Math.min(i0+1,L)],f);nimae.position.y+=.6+Math.sin(now*.004)*.25}
   if(fl){fl.t=Math.min(1,fl.t+dt/fl.dur);const k=ease(fl.t);camera.position.lerpVectors(fl.p0,fl.p1,k);controls.target.lerpVectors(fl.t0,fl.t1,k);if(fl.t>=1)fl=null}
   if(tr?.follow&&!fl&&birth>=1.7&&birth<7.65)followFirst(birth);
+  if(tr?.follow&&!fl&&tide>=.85&&tide<13.75)followTide(tide);
   controls.update();
+  if(tide>=0)placeEclipse(tide);
+  if(updateProbe)refreshProbe();
   renderer.render(scene,camera);
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
@@ -1714,7 +2072,7 @@ window.__vael=true;
 /* Medición para consola: __vaelStats() tras un par de frames deja ver el coste real. */
 window.__vaelStats=()=>({llamadas:renderer.info.render.calls,triangulos:renderer.info.render.triangles,materiales:MC.size,geometrias:renderer.info.memory.geometries,texturas:renderer.info.memory.textures,dpr:+renderer.getPixelRatio().toFixed(2),calidad:QL?'baja':'alta',ms:+qema.toFixed(1)});
 /* Entrada: la cámara baja desde lo alto mientras aparecen los paneles, una sola vez */
-if(!reduce){const d=ovD()*1.55;camera.position.set(Math.sin(.7)*.74*d,.67*d,4+Math.cos(.7)*.74*d);setTimeout(()=>{if(!fl&&!userMoved)fly(0,0,4,ovD(),4.2,0)},500)}
+if(!reduce){const d=ovD()*1.55;camera.position.set(Math.sin(.7)*.74*d,.67*d,4+Math.cos(.7)*.74*d);setTimeout(()=>{if(!tr&&!fl&&!userMoved)fly(0,0,4,ovD(),4.2,0)},500)}
 let userMoved=false;controls.addEventListener('start',()=>{userMoved=true});
 requestAnimationFrame(()=>{$('#load').classList.add('off');document.body.classList.add('ready')});
 }
