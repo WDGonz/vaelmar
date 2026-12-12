@@ -248,10 +248,24 @@ body:not(.ready) .box{opacity:0;transform:translateY(10px)}
   /* abierta: el cajón tapa la fila de eras */
   body:not(.pmin) #eras{opacity:0;pointer-events:none}
 }
+/* Relato del Primer Latido en el espacio de la cronología. */
+#verse{display:none}
+#eras.telling #et{display:none}
+#eras.telling #verse{
+  display:grid;place-content:center;min-height:45px;margin:10px 0 0;
+  color:#ffe1a1;font:clamp(16px,1.5vw,21px)/1.3 Marcellus,Georgia,serif;
+  text-align:center;text-wrap:balance;text-shadow:0 1px 4px #000;pointer-events:none
+}
+body.pmin #eras.telling #verse{
+  position:absolute;bottom:calc(100% + 10px);left:0;right:0;margin:0;
+  background:radial-gradient(ellipse,#051818e0,transparent 75%)
+}
+body.pmin #eras.compact.telling #verse{left:auto;width:calc(100vw - 18px)}
 </style>
 <nav id="eras" class="box" aria-label="Eras">
   <div class="eb" id="eb"></div>
   <p id="et"></p>
+  <p id="verse" role="status"></p>
 </nav>
 <div id="load" role="status"><div class="ld"><i></i><span>Levantando el archipiélago…</span></div></div>
 
@@ -665,15 +679,17 @@ wnm.wrapS=wnm.wrapT=THREE.RepeatWrapping;wnm.repeat.set(14,14);
    shader inclina la normal con una suma de senos en el tiempo, así los brillos y
    los reflejos del cielo ondulan. Los ejes de mundo se pasan en espacio de vista
    (uXv/uZv) para que el patrón no gire con la cámara. Cero vértices nuevos. */
+const uBirth={value:-1},uDawn={value:0};
 const uTime={value:0},uAmp={value:.25},
       uXv={value:new THREE.Vector3(1,0,0)},uZv={value:new THREE.Vector3(0,0,1)};
 const waterMat=new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25});
 waterMat.onBeforeCompile=sh=>{
   sh.uniforms.uImpact=uImpact;
+  sh.uniforms.uBirth=uBirth;sh.uniforms.uDawn=uDawn;
   sh.uniforms.uTime=uTime;sh.uniforms.uAmp=uAmp;sh.uniforms.uXv=uXv;sh.uniforms.uZv=uZv;
   sh.vertexShader='varying vec3 vWPos;\n'+sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader=riftWave+'varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
+  sh.fragmentShader=riftWave+'uniform float uBirth;uniform float uDawn;varying vec3 vWPos;uniform float uTime;uniform float uAmp;uniform vec3 uXv;uniform vec3 uZv;\n'+
     sh.fragmentShader.replace('#include <normal_fragment_maps>',
 `#include <normal_fragment_maps>
 	{
@@ -691,6 +707,25 @@ waterMat.onBeforeCompile=sh=>{
       float wake=smoothstep(.02,.15,age)*(1.-smoothstep(.15,.6,age));
       totalEmissiveRadiance+=vec3(.32,1.5,1.65)*(crest+wake*(.14+.1*sin(age*49.)))
         *(.78+2.8*ripple.y)*(1.-smoothstep(1.4,2.6,uImpact));
+    }
+    if(uBirth>1.8 || uDawn>0.){
+      vec2 p=vWPos.xz-vec2(0.,-7.);
+      // Deformar los destellos con el oleaje evita que la textura periódica
+      // dibuje filas de luces. El reflejo sigue el eje de la mirada.
+      vec2 flow=texture2D(normalMap,vNormalMapUv*.82).rg-.5;
+      vec2 across=normalize(vec2(cameraPosition.z+7.,-cameraPosition.x)+.0001);
+      vec2 uv=vec2(dot(p,across),dot(p,vec2(-across.y,across.x)));
+      float ripple=texture2D(normalMap,uv*vec2(.023,.087)+flow*.74+uTime*.013).r;
+      float r=length(p)+flow.x*6.;
+      float t=uBirth-r/42.;
+      float rings=exp(-abs(t-2.)*16.)+exp(-abs(t-3.)*12.);
+      float fire=smoothstep(2.,3.4,uBirth)*(1.-smoothstep(5.,8.,uBirth));
+      float path=exp(-abs(uv.x+flow.y*25.)*.085);
+      float gleam=smoothstep(.55,.71,ripple);
+      float warmth=fire*exp(-r*.022)+uDawn*.42;
+      totalEmissiveRadiance+=vec3(1.,.42,.08)*(1.-smoothstep(68.,132.,r))*(
+        rings*(.36+.85*gleam)+warmth*(.038+(.33+path*2.7)*gleam));
+      diffuseColor.a=mix(diffuseColor.a,1.,smoothstep(93.,119.,r)*uDawn);
     }`);
 };
 const water=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),waterMat);
@@ -830,23 +865,46 @@ const motes=[];let moteMesh;
 
 /* Aldeas: una InstancedMesh para paredes y otra para tejados (antes, 2 mallas por casa) */
 const YA=new THREE.Vector3(0,1,0),ONE=new THREE.Vector3(1,1,1);
-function village(cx,cz,n,wall,roof,eras){
-  const g=new THREE.Group();
+/* La posición del grupo fija el destino de la chispa y su llegada
+   marca el instante en que se construye cada lugar. */
+const settlements=[],fires=[];
+function found(g,arrival,{target,sink}={}){
+  const {x,z}=g.position;
+  const end=target||new THREE.Vector3(x,gy(x,z)+1.6,z);
+  const flare=glow('#ffb138',26,0);
+  flare.position.copy(end);
+  flare.visible=false;
+  scene.add(flare);
+  const site={end,arrival,flare};
+  settlements.push(site);
+  put(g,[2,3],{arrival,sink});
+  return site;
+}
+function village(cx,cz,n,wall,roof,arrival){
+  const g=new THREE.Group(),base=gy(cx,cz);
   const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1.5,1.1,1.7),M(wall),n);
   const roofs=new THREE.InstancedMesh(new THREE.ConeGeometry(1.25,.9,4),M(roof),n);
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),qr=new THREE.Quaternion(),
         p=new THREE.Vector3(),roofQ=new THREE.Quaternion().setFromAxisAngle(YA,Math.PI/4);
-  for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,r=1+rnd()*4.5,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,y=gy(x,z);
+  for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,r=1+rnd()*4.5,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,y=gy(x,z)-base;
     q.setFromAxisAngle(YA,rnd()*3);
     p.set(x-cx,y+.55,z-cz);m4.compose(p,q,ONE);walls.setMatrixAt(i,m4);
     qr.copy(q).multiply(roofQ);
     p.set(x-cx,y+1.55,z-cz);m4.compose(p,qr,ONE);roofs.setMatrixAt(i,m4)}
   walls.instanceMatrix.needsUpdate=roofs.instanceMatrix.needsUpdate=true;
-  g.add(walls,roofs);g.position.set(cx,0,cz);return put(g,eras);
+  // Una ventana por casa, orientada igual que el tejado.
+  const windows=new THREE.InstancedMesh(new THREE.BoxGeometry(.38,.48,1.76),
+    new THREE.MeshBasicMaterial({color:0xffdb86,fog:false}),n);
+  for(let i=0;i<n;i++){walls.getMatrixAt(i,m4);windows.setMatrixAt(i,m4)}
+  const fire=new THREE.Group();
+  fire.add(at(new THREE.Mesh(new THREE.ConeGeometry(.68,2.1,6),
+    new THREE.MeshBasicMaterial({color:0xffac3e})),0,1,0),at(glow('#ff9c31',10,.94),0,1.3,0));
+  fires.push(fire);
+  g.add(walls,roofs,windows,fire);g.position.set(cx,base,cz);found(g,arrival);
 }
-village(60,1,8,'#c9b48a','#6b4a35',[2,3]);
-village(72,-21,5,'#c9b48a','#6b4a35',[2,3]);
-village(-48,-22,4,'#7d8a70','#3f5a3c',[2,3]);
+village(60,1,8,'#c9b48a','#6b4a35',7.3);
+village(72,-21,5,'#c9b48a','#6b4a35',7.85);
+village(-48,-22,4,'#7d8a70','#3f5a3c',7.55);
 
 /* Barcas de los Garfios: 3 InstancedMesh (casco, mástil, vela) en vez de 15 mallas */
 const boats=[],boatI=[];
@@ -863,12 +921,15 @@ const boats=[],boatI=[];
    for(const m of boatI){m.frustumCulled=false;g.add(m)}
    list.forEach(([x,z,oi])=>boats.push({x,z,rot:rnd()*6.28,p:oi*1.7}));
  }
- put(g,[2,3])}
+ // Se despliegan en el fondeadero, sin deslizarse desde el volcán.
+ g.position.x=44;
+ for(const boat of boats)boat.x-=g.position.x;
+ found(g,8.1)}
 
 /* Templo de la Brasa: plataforma, columnas, escalinata y brasero */
 const emberPts=new Float32Array(60*3);
 const templeLight=new THREE.PointLight('#ff8a55',0,26,1.2);
-let flame,templeEmbers;
+let flame,templeEmbers,templeSite;
 {const x=13,z=5,g=new THREE.Group(),st=M('#3d322c'),dk=M('#231b18'),ro=M('#5a3a2c');
  g.add(at(new THREE.Mesh(new THREE.BoxGeometry(8,1,6),st),0,.5,0));
  for(let i=0;i<4;i++)g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4,.3,.75),st),0,.85-i*.28,3.35+i*.7));
@@ -887,7 +948,8 @@ let flame,templeEmbers;
  templeEmbers=eg;
  g.add(at(templeLight,0,3,2.6));
  g.add(at(glow('#ff9a5c',5,.45),0,3.1,.9));
- g.position.set(x,gy(x,z),z);g.rotation.y=.35;put(g,[2,3])}
+ g.position.set(x,gy(x,z),z);g.rotation.y=.35;
+ templeSite=found(g,6.8,{target:flame.getWorldPosition(new THREE.Vector3())})}
 
 /* Faro de la Uña: torre torneada, linterna y haz giratorio */
 let beam;
@@ -902,7 +964,7 @@ let beam;
  beam.position.y=7.45;g.add(beam);
  g.add(at(new THREE.PointLight('#6fe0d0',40,40,1.2),0,7.6,0));
  g.add(at(glow('#8ff2e2',9,.5),0,7.45,0));
- g.position.set(x,gy(x,z),z);put(g,[2,3])}
+ g.position.set(x,gy(x,z),z);found(g,8.35)}
 
 /* Observatorio de las Cadenas: torre y cadena de espuma que sube hacia Thaal */
 const chain=[];let chainMesh;
@@ -918,7 +980,7 @@ const chain=[];let chainMesh;
    dm.position.lerpVectors(p0,p1,u);dm.position.x+=Math.sin(u*Math.PI)*2.5;
    dm.lookAt(p1);dm.rotateZ(i%2?Math.PI/2:0);
    chain.push({i,u,pos:dm.position.clone(),quat:dm.quaternion.clone()})}
- g.position.set(x,gy(x,z),z);put(g,[2,3])}
+ g.position.set(x,gy(x,z),z);found(g,8.48)}
 
 /* Torre de Orvane: fuste torneado, rampa en espiral, corona de púas y ciudad alrededor */
 {const g=new THREE.Group(),iron=M('#3a3634',{metalness:.45,roughness:.55}),rust=M('#6b5a48',{metalness:.4}),bas=M('#7a6f58'),dome=M('#8a7a5c');
@@ -940,7 +1002,7 @@ const chain=[];let chainMesh;
  for(let i=0;i<4;i++){const a=i/4*Math.PI*2+.4;iq.setFromAxisAngle(YA,-a);ip.set(Math.cos(a)*4.6,.2,Math.sin(a)*4.6*.75);is.set(1,1,1);im4.compose(ip,iq,is);archI.setMatrixAt(i,im4)}
  boxI.instanceMatrix.needsUpdate=archI.instanceMatrix.needsUpdate=true;if(domeI)domeI.instanceMatrix.needsUpdate=true;
  g.add(boxI,archI);if(domeI)g.add(domeI);
- g.position.set(-50,-20.5,23);put(g,[2,3],{sink:[0,0,0,-20.5]})}
+ g.position.set(-50,-20.5,23);found(g,8.64,{sink:[0,0,0,-20.5]})}
 
 /* Puerta de Sareth: columnas fusionadas + cristales instanciados */
 const crystals=[];let cryF=null;
@@ -1048,6 +1110,134 @@ function erupt(t){
   rocks.instanceMatrix.needsUpdate=true;
 }
 
+/* ---------- El Primer Latido (El Llanto → Las Chispas) ---------- */
+const birthDuration=10;
+const verses=[
+  [0,3.7,'Cuando Ondria agotó sus lágrimas, el corazón de Kor volvió a latir.'],
+  [3.7,6.9,'De su primera chispa nació Meriwen.'],
+  [6.9,10,'De las siguientes, nacimos nosotros.']
+];
+const verse=$('#verse'),timeline=$('#eras');
+const sparks=new THREE.Group();
+sparks.visible=false;
+scene.add(sparks);
+const first=new THREE.Mesh(new THREE.IcosahedronGeometry(1.25,1),
+  new THREE.MeshBasicMaterial({color:0xfff7c6,fog:false}));
+first.add(glow('#ff8b16',22,.85),glow('#ffe59a',9,1));
+sparks.add(first);
+
+// Meriwen llega al brasero. Cada fundación tiene su propia trayectoria y
+// las chispas menores se dispersan por el terreno que rodea a los pueblos.
+const flights=[{to:templeSite.end,start:3,end:templeSite.arrival,height:30,side:-21,phase:0}];
+for(const site of settlements){
+  if(site===templeSite)continue;
+  flights.push({to:site.end,start:3.6+rnd()*.55,end:site.arrival,height:33+rnd()*12,side:10,phase:rnd()*6.28});
+}
+for(let i=0;i<(QL?105:260);i++){
+  const anchor=settlements[i%settlements.length].end;
+  const angle=rnd()*Math.PI*2,radius=3+rnd()*21;
+  const x=anchor.x+Math.cos(angle)*radius,z=anchor.z+Math.sin(angle)*radius;
+  flights.push({to:new THREE.Vector3(x,gy(x,z)+.6,z),start:3.32+1.9*rnd(),
+    end:6.9+1.85*rnd(),height:14+34*rnd(),side:5+19*rnd(),phase:rnd()*Math.PI*2});
+}
+function sparkPosition(out,f,u){
+  const arch=4*u*(1-u),drift=f.phase+u*1.8,travel=u*u*(2-u);
+  return out.set(
+    f.to.x*travel+arch*f.side*Math.cos(drift),
+    (hc+3)*(1-u)+f.to.y*u+arch*f.height,
+    -7+(f.to.z+7)*travel+arch*f.side*Math.sin(drift));
+}
+
+// Dos dibujos para todas las cabezas y sus colas, sin crear objetos por fotograma.
+const tailSteps=QL?4:8;
+function sparkGeometry(count){
+  const geo=new THREE.BufferGeometry();
+  for(const name of ['position','color']){
+    geo.setAttribute(name,new THREE.BufferAttribute(new Float32Array(count*3),3).setUsage(THREE.DynamicDrawUsage));
+  }
+  return geo;
+}
+const heads=sparkGeometry(flights.length),tails=sparkGeometry(flights.length*tailSteps*2);
+const golden={vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,toneMapped:false};
+const stars=new THREE.Points(heads,new THREE.PointsMaterial({...golden,map:glowTex,size:QL?6:5}));
+const lines=new THREE.LineSegments(tails,new THREE.LineBasicMaterial(golden));
+stars.frustumCulled=lines.frustumCulled=false;
+sparks.add(stars,lines);
+const sparkPos=new THREE.Vector3();
+function drawSparks(t){
+  sparks.visible=t>=3&&t<9;
+  if(t<3)first.position.set(0,hc+3,-7);
+  for(const site of settlements){
+    const age=t-site.arrival;
+    site.flare.visible=age>-.08&&age<1.3;
+    if(site.flare.visible){
+      site.flare.material.opacity=ss(-.08,.1,age)*(1-ss(.1,1.3,age));
+      site.flare.scale.setScalar(13+19*ss(0,.65,age));
+    }
+  }
+  if(!sparks.visible)return;
+  let h=0,k=0;
+  const hp=heads.attributes.position,headColor=heads.attributes.color;
+  const tp=tails.attributes.position,tc=tails.attributes.color;
+  first.visible=t<=flights[0].end;
+  for(let i=0;i<flights.length;i++){
+    const f=flights[i],duration=f.end-f.start;
+    if(t<f.start||t>f.end+.16)continue;
+    const u=Math.min(1,(t-f.start)/duration);
+    sparkPosition(sparkPos,f,u);
+    const intensity=ss(0,.07,t-f.start)*(1-ss(0,.16,t-f.end));
+    if(i===0){first.position.copy(sparkPos);first.scale.setScalar(intensity*(1+.08*Math.sin(t*11)))}
+    const light=intensity*(i<settlements.length?1.45:.65+.29*Math.sin(t*7+i));
+    hp.setXYZ(h,sparkPos.x,sparkPos.y,sparkPos.z);
+    headColor.setXYZ(h++,light*2,light*1.15,light*.4);
+    for(let j=0;j<=tailSteps;j++){
+      const frac=j/tailSteps;
+      if(j)sparkPosition(sparkPos,f,Math.max(0,u-frac*(i===0 ? .28 : .14)));
+      const v=light*(1-frac)**2;
+      tp.setXYZ(k,sparkPos.x,sparkPos.y,sparkPos.z);
+      tc.setXYZ(k++,v,v*(.68-.42*frac),v*.13);
+      if(j>0&&j<tailSteps){
+        tp.copyAt(k,tp,k-1);tc.copyAt(k,tc,k-1);k++;
+      }
+    }
+  }
+  heads.setDrawRange(0,h);tails.setDrawRange(0,k);
+  hp.needsUpdate=headColor.needsUpdate=tp.needsUpdate=tc.needsUpdate=true;
+}
+
+const nightSun=sun.color.clone(),dawnSun=C('#ffb467');
+const nightFog=scene.fog.color.clone(),dawnFog=C('#97634b');
+function birthLight(t,dt,tNow){
+  const calm=ss(0,2,t)*(1-ss(7.2,10,t));
+  const dusk=calm*(1-ss(3.2,8,t));
+  const day=t>=0?ss(7.6,9.8,t):Number(era===2);
+  uDawn.value+=(day-uDawn.value)*Math.min(1,reduce?1:dt*4);
+  if(Math.abs(day-uDawn.value)<.001)uDawn.value=day;
+  const dawn=uDawn.value;
+  sun.color.copy(nightSun).lerp(dawnSun,dawn);
+  sun.intensity=2.2-1.55*dusk+1.25*dawn;
+  scene.fog.color.copy(nightFog).lerp(dawnFog,dawn*.58);
+  sky.material.color.multiplyScalar(1-.58*dusk);
+  sky.material.color.r+=dawn*1.4;
+  rain.material.opacity=.55*(1-calm);
+  for(const c of clouds.children)c.material.opacity=.32*(1-.85*calm);
+  uAmp.value=.25*(1-.9*calm);
+  waterMat.normalScale.setScalar(.7*(1-.84*calm));
+  waterMat.color.multiplyScalar(1-.46*dusk);
+  for(let i=0;i<fires.length;i++){
+    fires[i].scale.y=reduce?1:1+.14*Math.sin(tNow*12+i*2)+.08*Math.sin(tNow*21+i);
+  }
+  if(t<0)return;
+  const pulse=ss(1.85,2.05,t)*(1-ss(2.05,2.6,t))+ss(2.76,3.08,t)*(1-ss(3.08,4.6,t));
+  heartLight.intensity+=pulse*930;
+  heartGlow.scale.addScalar(pulse*57);
+  heartGlow.material.opacity+=.7*pulse;
+  core.material.emissiveIntensity+=pulse*4;
+  const [start,end,text]=verses.find(v=>t<v[1]);
+  if(verse.textContent!==text)verse.textContent=text;
+  verse.style.opacity=ss(start,start+.4,t)*(1-ss(end-.36,end,t));
+}
+
 /* Ruta de Nimae */
 const rpts=[],stopIdx=[];
 STOPS.forEach((s,i)=>{stopIdx.push(rpts.length);if(i===STOPS.length-1){rpts.push(new THREE.Vector3(s.x,gy(s.x,s.z)+1.4,s.z));return}
@@ -1112,10 +1302,21 @@ let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if
 let fl=null;
 const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
 function fly(x,y,z,dist,dur,az0){
+  if(tr?.birth)tr.follow=false;
   const az=az0!==undefined?az0:Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
   fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:(dur||1.7)};
 }
-controls.addEventListener('start',()=>{fl=null});
+controls.addEventListener('start',()=>{
+  fl=null;
+  if(tr?.birth)tr.follow=false;
+});
+// Tras el vuelo de entrada, acompañar la primera chispa sin bloquear el giro.
+function followFirst(t){
+  const k=ss(1.65,3.9,t)*(1-ss(5.1,7.55,t));
+  const az=tr.az+.19*k,d=Math.min(ovD(),controls.maxDistance)*(1-.29*k);
+  controls.target.set(0,0,4).lerp(first.position,k*.55);
+  camera.position.set(Math.sin(az)*d*.74,d*.67,Math.cos(az)*d*.74).add(controls.target);
+}
 
 /* ---------- Ficha ---------- */
 const pc=$('#pc');
@@ -1126,7 +1327,16 @@ function home(){
   pc.innerHTML=`<p class="kick">Era actual: ${ERAS[era].n}</p><h2>Vael'mar</h2><p>Un archipiélago hecho con el cuerpo de un dios muerto: cada isla es un fragmento del titán Kor, y el mar que las rodea son las lágrimas de Ondria, la diosa que lo amó.</p>${era===0?'<p class="note">En esta era Kor todavía está entero: las regiones aún no existen como islas.</p>':''}<h3>Regiones</h3><ul class="rl">${REG.map(r=>`<li><button data-reg="${r.id}">${dot(r.c)}<span><b>${r.n}</b><small>${r.parte}</small></span></button></li>`).join('')}</ul><h3>Personajes</h3><ul class="cg">${CH.map(c=>`<li><button data-ch="${c.id}"><span class="av">${AV[c.id]}</span><b>${c.n}</b><small>${c.pueblo}</small></button></li>`).join('')}</ul><p class="note" style="margin-top:1.2em">Textos tomados de la biblia del mundo. El relieve y los modelos son provisionales.</p>`;
   decorate(panelClick);panelClick=false;
 }
-function openEra(){tour=-1;sel(null);pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">Era ${era+1} de 4 · ${ERAS[era].d}</p><h2>${ERAS[era].n}</h2><p class="lg">${ERAS[era].t}</p>`;showPanel()}
+function openEra(){
+  tour=-1;sel(null);
+  pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">Era ${era+1} de 4 · ${ERAS[era].d}</p><h2>${ERAS[era].n}</h2><p class="lg">${ERAS[era].t}</p>`;
+  if(era===2&&reduce){
+    const story=document.createElement('p');
+    story.textContent=verses.map(v=>v[2]).join(' ');
+    pc.append(story);
+  }
+  showPanel();
+}
 function openReg(id){
   tour=-1;sel(null);const r=REG.find(q=>q.id===id);
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
@@ -1227,7 +1437,10 @@ $('#eb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)se
 function setEra(i,fromUser){
   if(i!==era){
     const rift=era===0&&i===1&&!reduce;
-    tr={t:0,from:uEra.value,to:i===0?0:1,rift};
+    const birth=era===1&&i===2&&!reduce;
+    tr={t:0,from:uEra.value,to:i===0?0:1,rift,birth};
+    timeline.classList.toggle('telling',birth);
+    verse.textContent='';
   }
   era=i;
   document.querySelectorAll('#eb button').forEach(b=>{b.setAttribute('aria-pressed',String(+b.dataset.era===i));b.classList.toggle('past',+b.dataset.era<i)});
@@ -1235,9 +1448,11 @@ function setEra(i,fromUser){
   if(fromUser){
     tour=-1;nimGoal=null;if(selLb&&!selLb.eras.includes(i))sel(null);
     openEra();
-    // En horizontal la ficha abierta tapa los botones para pasar al Llanto.
-    if((isShort()&&i===0)||(tr?.rift&&(isShort()||stage.clientWidth<=760)))setPanelCollapsed(true);
+    // Dejar las eras accesibles en horizontal y el cielo libre en vertical.
+    const compact=isShort()||stage.clientWidth<=760;
+    if((isShort()&&i<=1)||(compact&&(tr?.rift||tr?.birth)))setPanelCollapsed(true);
     fly(0,0,4,ovD(),tr?.rift ? .8 : 1.7);
+    if(tr?.birth){tr.follow=true;tr.az=controls.getAzimuthalAngle()}
   }
 }
 setEra(3);
@@ -1254,7 +1469,11 @@ function audioInit(){
   const wF=AC.createBiquadFilter();wF.type='bandpass';wF.frequency.value=700;wF.Q.value=1.1;const wG=AC.createGain();wG.gain.value=.03;
   loopSrc(noiseBuf(5,false)).connect(wF).connect(wG).connect(master);
   const tB=noiseBuf(3,true);
-  snd={master,seaG,seaF,wF,wG,tB};
+  // El rumor de las brasas usa el mismo ruido filtrado que el viento.
+  const fireF=AC.createBiquadFilter(),fireG=AC.createGain();
+  fireF.type='bandpass';fireF.frequency.value=1650;fireF.Q.value=.8;fireG.gain.value=0;
+  loopSrc(tB).connect(fireF).connect(fireG).connect(master);
+  snd={master,seaG,seaF,wF,wG,tB,fireG};
 }
 function thump(t,f,v){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(snd.master);o.start(t);o.stop(t+.45)}
 let heartVol=.5;
@@ -1263,11 +1482,14 @@ function thunder(t=AC.currentTime+.3+Math.random()*.9){const s=AC.createBufferSo
   const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(snd.master);s.start(t);s.stop(t+3)}
 const CORONA=new THREE.Vector3(0,8,-58),HEART=new THREE.Vector3(0,15,-7);
 function mix(tt){
+  const t=uBirth.value,fire=ss(2.8,3.45,t)*(1-ss(5.8,9.9,t));
+  const calm=ss(0,1.9,t)*(1-ss(5,9,t));
   const T=AC.currentTime,zoom=camera.position.distanceTo(controls.target),near=Math.max(.35,Math.min(1,1.6-zoom/120));
-  snd.seaG.gain.setTargetAtTime((.28+.14*Math.sin(tt*.55)+.06*Math.sin(tt*1.7))*(.7+.3*near),T,.3);
+  snd.fireG.gain.setTargetAtTime(fire*(.29+.08*Math.sin(19*t)+.045*Math.sin(38*t)),T,.04);
+  snd.seaG.gain.setTargetAtTime((1-.85*calm)*(.28+.14*Math.sin(tt*.55)+.06*Math.sin(tt*1.7))*(.7+.3*near),T,.3);
   snd.seaF.frequency.setTargetAtTime(420+180*Math.sin(tt*.55),T,.3);
   const dc=controls.target.distanceTo(CORONA),storm=era>0?Math.max(0,1-dc/80):0;
-  snd.wG.gain.setTargetAtTime(.025+.22*storm*near,T,.4);
+  snd.wG.gain.setTargetAtTime(.025+.22*storm*near+.08*fire,T,.4);
   snd.wF.frequency.setTargetAtTime(520+320*Math.sin(tt*.31)+200*Math.sin(tt*.9),T,.4);
   heartVol=(.15+.85*Math.max(0,1-controls.target.distanceTo(HEART)/90))*(.55+.45*near);
 }
@@ -1302,6 +1524,7 @@ function refreshProbe(){
 refreshProbe();
 const v=new THREE.Vector3(),_im=new THREE.Matrix4(),_is=new THREE.Vector3(),_q2=new THREE.Quaternion(),_e2=new THREE.Euler(),_ip=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
 function frameMap(){
+  timeline.classList.toggle('compact',isShort());
   const w=stage.clientWidth,h=stage.clientHeight;
   /* en horizontal las barras de arriba y abajo son simétricas: no hace falta descentrar */
   if(isShort())camera.setViewOffset(w,h,0,0,w,h);
@@ -1322,7 +1545,7 @@ renderer.setAnimationLoop(()=>{
     else if(qema<15.5&&dpr<DPR_CAP){dpr=Math.min(DPR_CAP,dpr+.2);renderer.setPixelRatio(dpr);qcool=120;qema=16.7}
   }
   if(tr){
-    const duration=tr.rift ? riftDuration : (reduce ? .01 : 1.8);
+    const duration=tr.birth ? birthDuration : tr.rift ? riftDuration : (reduce ? .01 : 1.8);
     tr.t=Math.min(1,tr.t+dt/duration);
     if(tr.rift){
       const t=tr.t*duration-impactAt;
@@ -1335,19 +1558,32 @@ renderer.setAnimationLoop(()=>{
       uEra.value=tr.from*(1-ss(-impactAt,-.72,t))+ss(.2,1.95,t);
     }else{
       uImpact.value=noImpact;
-      uEra.value=tr.from+(tr.to-tr.from)*ease(tr.t);
+      const progress=tr.birth?ss(0,.17,tr.t):ease(tr.t);
+      uEra.value=tr.from+(tr.to-tr.from)*progress;
     }
     if(uImpact.value>0)uFront.value.set(uImpact.value,1);
     else uFront.value.y=Math.max(0,uFront.value.y-dt/.32);
     if(tr.t>=1){
       uImpact.value=noImpact;uFront.value.y=0;
+      if(tr.birth){
+        timeline.classList.remove('telling');verse.textContent='';
+      }
       tr=null;refreshProbe();
     }
   }
-  const settled=!tr||tr.t>(tr.rift ? .77 : .5);
-  for(const o of objs){const want=o.eras.includes(era)&&settled?1:0;o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
+  const birth=tr?.birth ? tr.t*birthDuration : -1;
+  const prevBirth=uBirth.value;
+  uBirth.value=birth;
+  if(birth>=0||prevBirth>=0)drawSparks(birth);
+  const settled=!tr||tr.t>(tr.birth ? .96 : tr.rift ? .77 : .5);
+  const landscape=settled||birth>=0;
+  for(const o of objs){
+    let want=o.eras.includes(era)&&landscape?1:0;
+    if(birth>=0&&o.arrival)want=ss(o.arrival,o.arrival+.55,birth);
+    o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));
+    o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
     if(o.sink){o.g.position.y+=(o.sink[era]-o.g.position.y)*Math.min(1,dt*(reduce?60:1.5))}}
-  const fw=era>=1&&settled?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
+  const fw=era>=1&&landscape?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
   templeLight.intensity=12+Math.random()*3;
   const tt=now*.001;
   for(let i=0;i<motes.length;i++){const u=motes[i];u.a+=dt*u.s;_im.makeTranslation(Math.cos(u.a)*u.r,u.y+Math.sin(tt*1.3+u.p)*.6,Math.sin(u.a)*u.r);moteMesh.setMatrixAt(i,_im)}
@@ -1372,7 +1608,14 @@ renderer.setAnimationLoop(()=>{
   // latido
   bt+=dt;const P=beatP[era],ph=(bt%P)/P,a=beatA[era];
   const g=x=>Math.exp(-x*x*196),b=g(ph)+.6*g(ph-.16)+g(ph-1);
-  if(snd&&sndOn&&ph<prevPh)heartSound(P,a);prevPh=ph;
+  if(sndOn){
+    if(birth>=0){
+      if(prevBirth<2&&birth>=2)thump(AC.currentTime,61,.26);
+      if(prevBirth<3&&birth>=3)thump(AC.currentTime,78,.38);
+      if(prevBirth<templeSite.arrival&&birth>=templeSite.arrival)thump(AC.currentTime,392,.07);
+    }else if(ph<prevPh)heartSound(P,a);
+  }
+  prevPh=ph;
   heartLight.intensity=25+110*b*a;core.material.emissiveIntensity=1+3*b*a;core.scale.setScalar(1+.14*b*a);
   heartGlow.material.opacity=.2+.5*b*a;heartGlow.scale.set(22+16*b*a,22+16*b*a,1);
   // tormenta
@@ -1380,7 +1623,8 @@ renderer.setAnimationLoop(()=>{
   const impact=uImpact.value;
   // En vertical el límite de distancia de OrbitControls recorta las islas
   // laterales. Abrimos el objetivo solo mientras pasa la onda.
-  const wide=ss(-impactAt,-.52,impact)*(1-ss(1.95,riftDuration-impactAt,impact));
+  const wide=birth>=0 ? ss(0,1.7,birth)*(1-ss(8.7,10,birth))
+    : ss(-impactAt,-.52,impact)*(1-ss(1.95,riftDuration-impactAt,impact));
   const zoom=1-wide*Math.max(0,1-camera.aspect*1.05);
   if(camera.zoom!==zoom){
     camera.zoom=Math.min(zoom,camera.zoom+dt*2);
@@ -1400,7 +1644,7 @@ renderer.setAnimationLoop(()=>{
     heartGlow.material.opacity+=.85*blast;
     heartGlow.scale.addScalar(90*blast);
     core.material.emissiveIntensity+=6*blast;
-  }else if(era>0&&!reduce){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
+  }else if(era>0&&!reduce&&birth<0){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
   /* El rayo también ilumina el cielo, y el tinte cálido corresponde a la era 0:
      en El Abrazo el cielo está encendido, en La Sal queda frío. */
   {const skf=Math.max(0,flash)*2.2,wm=1-uEra.value;
@@ -1424,6 +1668,7 @@ renderer.setAnimationLoop(()=>{
   /* el agua se apaga en la era 0: antes de las lágrimas de Ondria no hay mar */
   const wl=.34+.66*uEra.value;
   water.material.color.setScalar(wl);
+  birthLight(birth,dt,tt);
   foam.position.y=water.position.y+.04;
   foamMat.uniforms.tide.value=water.position.y;
   glint.position.y=water.position.y+.1;
@@ -1443,6 +1688,7 @@ renderer.setAnimationLoop(()=>{
     if(nimGoal!==null){nimU+=(nimGoal-nimU)*Math.min(1,dt*1.6)}else{nimU=(nimU+dt*3)%L}
     const i0=Math.floor(nimU),f=nimU-i0;nimae.position.lerpVectors(rpts[Math.min(i0,L)],rpts[Math.min(i0+1,L)],f);nimae.position.y+=.6+Math.sin(now*.004)*.25}
   if(fl){fl.t=Math.min(1,fl.t+dt/fl.dur);const k=ease(fl.t);camera.position.lerpVectors(fl.p0,fl.p1,k);controls.target.lerpVectors(fl.t0,fl.t1,k);if(fl.t>=1)fl=null}
+  if(tr?.follow&&!fl&&birth>=1.7&&birth<7.65)followFirst(birth);
   controls.update();
   renderer.render(scene,camera);
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
