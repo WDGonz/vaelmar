@@ -330,9 +330,9 @@ const PL=[
  {id:'claro',n:'El Claro del Eco',r:'bosque',x:-50,z:-24,e:[1,2,3],l:'Lo que se dice en voz alta en este claro se repite durante cien años. Por eso los Oyentes solo entran en silencio, y los enamorados van a jurarse amor.'},
  {id:'cumbre',n:'La Cumbre del Latido',r:'corazon',x:0,z:-7,e:[0,1,2,3],lift:5,l:'En el cráter, la lava sube y baja con el ritmo del corazón del titán. Hace trescientos años latía doce veces por día; hoy late nueve.'},
  {id:'templo',n:'El Templo de la Brasa',r:'corazon',x:13,z:5,e:[2,3],lift:6,l:'Excavado en la ladera, guarda la llama que Meriwen encendió con la primera chispa. Si alguna vez se apaga, los Custodios no saben si podrán volver a encenderla.'},
- {id:'garfio',n:'Puerto Garfio',r:'dedos',x:60,z:1,e:[2,3],lift:4,l:'El puerto principal de los Garfios, en la palma de la mano de Kor. Aquí vive Nimae y aquí empieza su viaje.'},
- {id:'nudillo',n:'Aldea Nudillo',r:'dedos',x:72,z:-21,e:[2,3],lift:4,l:'Una aldea de pescadores sobre el nudillo de Kor. Sus casas miran al mar abierto, de espaldas al volcán.'},
- {id:'faro',n:'El Faro de la Uña',r:'dedos',x:103,z:-10,e:[2,3],lift:10,l:'Está en la punta del dedo más largo y no se enciende con fuego, sino con agua de mar que brilla cuando Ondria está triste. Los Garfios leen el futuro en su color.'},
+ {id:'garfio',n:'Puerto Garfio',r:'dedos',x:60,z:1,e:[2,3],lift:7,l:'El puerto principal de los Garfios, en la palma de la mano de Kor. Aquí vive Nimae y aquí empieza su viaje.'},
+ {id:'nudillo',n:'Aldea Nudillo',r:'dedos',x:72,z:-21,e:[2,3],lift:6.1,l:'Una aldea de pescadores sobre el nudillo de Kor. Sus casas miran al mar abierto, de espaldas al volcán.'},
+ {id:'faro',n:'El Faro de la Uña',r:'dedos',x:103,z:-10,e:[2,3],lift:15.4,l:'Está en la punta del dedo más largo y no se enciende con fuego, sino con agua de mar que brilla cuando Ondria está triste. Los Garfios leen el futuro en su color.'},
  {id:'torre',n:'La Torre Hundida',r:'bahia',x:-50,z:23,e:[2,3],lift:8,l:'El rey Orvane construyó una torre de hierro y basalto para llegar al corazón de Kor por debajo de la tierra. Cuando estaba por tocarlo, Ondria subió la marea en una sola noche y hundió la ciudad entera. La punta de la torre todavía asoma sobre el agua.'},
  {id:'muelle',n:'El Muelle de los Ahogados',r:'bahia',x:-74,z:31,e:[3],lift:3,l:'En las noches sin luna se oyen campanas bajo el agua. Los Orvanos creen que la ciudad sigue viva allá abajo, esperando a que alguien termine lo que empezó su rey.'},
  {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:11.6,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
@@ -388,7 +388,12 @@ const SH=[
  {r:'salinas',p:'salinas',cx:6,cz:52,rx:43,rz:14},
  {r:'mar',p:'islote',cx:38,cz:32,rx:4.5,rz:3.5}
 ];
-[-60,-30,0,30,60].forEach(a=>{const L=a===0?29:25;SH.push({r:'dedos',p:'dedos',cx:66+L*Math.cos(a*D),cz:-10+L*Math.sin(a*D),rx:a===0?11:9,rz:3.4,rot:a*D})});
+// Cada península arranca dentro de la palma, incluso al bajar el nivel del mar.
+for(const angle of [-60,-30,0,30,60]){
+  const rot=angle*D,tip=angle===0?41:34,root=angle===0?12:9,mid=(root+tip)/2;
+  SH.push({r:'dedos',p:'dedos',cx:66+mid*Math.cos(rot),cz:-10+mid*Math.sin(rot),
+    rx:(tip-root)/2,rz:angle===0?4:3.65,rot});
+}
 const SHW=[...SH.filter(s=>s.p!=='islote'),{r:'kor',p:'body',cx:2,cz:-2,rx:72,rz:58}];
 const ell=(x,z,s)=>{let dx=x-s.cx,dz=z-s.cz;if(s.rot){const c=Math.cos(s.rot),n=Math.sin(s.rot),a=dx*c+dz*n;dz=-dx*n+dz*c;dx=a}return (dx/s.rx)**2+(dz/s.rz)**2};
 const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz);t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-vx*t,z-az-vz*t)};
@@ -403,7 +408,10 @@ function land(x,z,whole){
       case'corona':top=5+5*t+n2*4;edge=.07;break;
       case'bosque':top=1.6+2.6*t+n2*2.4;edge=.25;break;
       case'corazon':top=2+19*Math.pow(1-r,1.7)+n2*1.4;if(r<.13)top-=(1-r/.13)*7;edge=.22;break;
-      case'dedos':top=1.3+2*t+n2*1.8;edge=.25;break;
+      case'dedos':
+        top=1.3+2*t+n2*1.8;
+        if(s.rot!==undefined)top+=1.9*ss(17,32,Math.hypot(x-66,z+10))*ss(.3,.9,n2);
+        edge=.29;break;
       case'bahia':top=1.2+2.2*t+n2*1.6;edge=.22;break;
       case'salinas':top=.9+n2*.35;edge=.12;break;
       case'islote':top=1.4+3*t;edge=.3;break;
@@ -426,14 +434,26 @@ const H=(x,z)=>Math.max(land(x,z,era===0)[0],0);
 
 /* ---------- Colores ---------- */
 const C=h=>new THREE.Color(h);
+const coastPaths=[
+  [[65,-3],[68,-4],[70,-8],[73,-10],[72,-13],[69,-16],[70,-18]],
+  [[73,-10],[78,-9],[83,-10],[88,-10],[93,-9.2],[97,-10],[101,-10]]
+];
+function nearTrail(x,z){
+  let d=Infinity;
+  for(const path of coastPaths)for(let i=1;i<path.length;i++){
+    d=Math.min(d,segD(x,z,...path[i-1],...path[i]));
+  }
+  return d;
+}
 const PAL={corona:[C('#34383e'),C('#6e747c')],bosque:[C('#2c4f31'),C('#4f7d4a')],corazon:[C('#2a2422'),C('#4a3f3a')],dedos:[C('#8a7350'),C('#b39466')],bahia:[C('#55553a'),C('#7d7a52')],salinas:[C('#d9d4c6'),C('#f4f1e8')],mar:[C('#6d7466'),C('#8f9583')],kor:[C('#3a3634'),C('#5a5450')]};
-const K={sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),ember:C('#d0502c'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
+const K={heath:C('#898b43'),sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),ember:C('#d0502c'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
 function col(o,h,reg,t,x,z,whole){
   const n=fbm(x*.25,z*.25);
   if(h<-.15){o.copy(K.deep).lerp(K.shal,ss(-6,-.3,h));return}
   if(whole||!reg){o.copy(K.stone).lerp(K.stone2,n);if(reg==='corazon'&&t>.97)o.lerp(K.ember,.8);return}
   const p=PAL[reg]||PAL.kor;o.copy(p[0]).lerp(p[1],n);
   if(reg==='corazon'){if(h>13)o.lerp(K.ash,.45);if(t>.97)o.lerp(K.ember,.8)}
+  if(reg==='dedos')o.lerp(K.heath,.92*ss(.34,.62,vn(x*.22,z*.21))).lerp(K.sand,.25*ss(.4,.71,n));
   if(reg==='corona'&&h>11)o.lerp(K.peak,.5);
   if(h<.8&&reg!=='corona'&&reg!=='salinas'&&reg!=='corazon')o.lerp(K.sand,.8);
 }
@@ -790,7 +810,23 @@ for(let i=0;i<N;i++){
   coastData[4*i]=Math.round(255*THREE.MathUtils.clamp((hW[i]+8)/40,0,1));
   coastData[4*i+1]=Math.round(255*THREE.MathUtils.clamp((hB[i]+8)/40,0,1));
   coastData[4*i+2]=255*vn(pos.getX(i)*.38,pos.getZ(i)*.38);
-  coastData[4*i+3]=255;
+}
+// Línea de costa de Los Dedos sobre la malla real. El canal alfa guarda
+// la cercanía a la rompiente, incluso donde el fondo cae a plomo.
+const breakers=[];
+for(let i=0;i<N;i++){
+  const x=pos.getX(i),z=pos.getZ(i);
+  if(x<45||x>110||z< -42||z>22)continue;
+  for(const j of [i+1,i+gN]){
+    if((hB[i]>0)===(hB[j]>0))continue;
+    const k=hB[i]/(hB[i]-hB[j]);
+    const bx=x+(pos.getX(j)-x)*k,bz=z+(pos.getZ(j)-z)*k;
+    breakers.push([bx,bz]);
+    for(let b=-3;b<=3;b++)for(let a=-3;a<=3;a++){
+      const p=i+a+b*gN,d=Math.hypot(pos.getX(p)-bx,pos.getZ(p)-bz);
+      coastData[4*p+3]=Math.max(coastData[4*p+3],255*(1-d/4));
+    }
+  }
 }
 const coastTex=new THREE.DataTexture(coastData,S+1,S+1);
 coastTex.minFilter=coastTex.magFilter=THREE.LinearFilter;
@@ -809,7 +845,7 @@ const foamMat=new THREE.ShaderMaterial({
     uniform sampler2D coast;
     uniform float sea,time,tide,grid;
     void main(){
-      vec3 data=texture2D(coast,(coord*grid+0.5)/(grid+1.0)).rgb;
+      vec4 data=texture2D(coast,(coord*grid+0.5)/(grid+1.0));
       float depth=tide+8.0-40.0*mix(data.r,data.g,sea);
       float shallows=1.0-smoothstep(0.15,2.8,depth);
       float wave=sin(depth*5.0+time*1.65+data.b*4.0+sin(coord.x*65.0));
@@ -817,7 +853,16 @@ const foamMat=new THREE.ShaderMaterial({
       float edge=1.0-smoothstep(0.0,0.48,depth);
       float froth=(edge+crest*0.72)*(0.35+data.b*0.65);
       vec3 tint=mix(vec3(0.02,0.72,0.64),vec3(0.91,1.0,0.97),min(froth,1.0));
-      gl_FragColor=vec4(tint,sea*shallows*(0.18+0.58*froth));
+      float alpha=shallows*(0.18+0.58*froth);
+      if(data.a>0.){
+        vec2 p=coord*grid;
+        float noise=sin(p.x*4.+time)*sin(p.y*6.-time)*.38+data.b;
+        float line=sin(data.a*16.-time*1.7+noise*2.);
+        float spray=smoothstep(.48,.99,line)*smoothstep(.14,.72,data.a)*(.42+.58*noise);
+        tint=mix(vec3(.025,.59,.53),vec3(.95,1.,.89),clamp(spray+froth*.65,0.,1.));
+        alpha=max(alpha,.32*data.a+.58*spray);
+      }
+      gl_FragColor=vec4(tint,sea*alpha);
       #include <colorspace_fragment>
     }`
 });
@@ -1151,6 +1196,81 @@ whisper(0);
 fireflyGeo.computeBoundingSphere();
 fireflyGeo.boundingSphere.radius+=3;
 
+/* Los Dedos. Bancos de arenisca, hierba salina y pinos inclinados por el viento. */
+const headlands=new THREE.Group();
+const coastMat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,transparent:true,side:THREE.DoubleSide});
+coastMat.forceSinglePass=true;
+{
+  const rock=parts(),scrub=parts(),pine=parts();
+  // Perfil escalonado, oscuro bajo el oleaje y claro en las caras secas.
+  const profile=[[1.28,-4.4],[1,.32],[.83,.72],[.76,.84],[.59,1]];
+  const strata=['#696067','#976347','#b17b59','#d3a579'];
+  const ledge=(i,k)=>{
+    const a=i*Math.PI/3,[r,h]=profile[k],w=r*(.78+hash(i,8)*.43);
+    return [Math.sin(a)*w,h*(.75+hash(i,6)*.49),Math.cos(a)*w];
+  };
+  for(let i=0;i<6;i++){
+    const j=(i+1)%6;
+    for(let k=0;k<strata.length;k++){
+      rock.face(strata[k],ledge(i,k),ledge(j,k),ledge(j,k+1),ledge(i,k+1));
+    }
+    rock.face('#dcb582',ledge(i,4),ledge(j,4),[0,1.04,0]);
+  }
+  for(let i=0;i<(QL?2:3);i++){
+    const a=i*2.4;
+    scrub.add(['#778442','#9eaa52','#537553'][i],new THREE.IcosahedronGeometry(.47)
+      .scale(1,.68,.93).translate(.38*Math.cos(a),.18,.4*Math.sin(a)));
+  }
+  for(let i=0;i<9;i++){
+    const a=i*2.4,x=Math.sin(a)*.48,z=Math.cos(a)*.48;
+    scrub.face(i%2?'#e5b746':'#f1cf73',[x-.11,0,z+.09],[x+.13,0,z-.1],[x*1.38+.24,.5+hash(i,3)*.57,z*1.3]);
+  }
+  pine.beam('#633e32',[0,-.38,0],[.18,1.27,0],.31);
+  for(const [x,y,z,r,c] of [[-.57,1.64,.2,1,'#2d6655'],[.8,1.98,-.39,1.23,'#35775c'],
+    [1.52,1.79,.53,.93,'#497a4c'],[.31,2.41,.33,1.18,'#67935a']]){
+    pine.beam('#79452d',[.14,1.01,0],[x,y,z],.16);
+    pine.add(c,new THREE.IcosahedronGeometry(r).scale(1.12,.55,.92).translate(x,y,z));
+  }
+  const stones=[],shrubs=[],grove=[];
+  for(const [x,z] of breakers){
+    if((x>56&&x<64&&z>0)||hash(x,z)<.38)continue;
+    const r=.63+hash(z,x)*1.02;
+    stones.push([x,z,-.24,r,.83+hash(x,9)*2.43]);
+    if(hash(z,17)<(QL ? .2 : .51)){
+      const a=hash(x,17)*6.28;
+      stones.push([x+Math.sin(a)*1.63,z+Math.cos(a)*1.63,-.15,r*.58,.78+hash(z,12)*.69]);
+    }
+  }
+  // Ramales del sendero; mantener las entradas de las casas y el faro despejados.
+  for(let i=0;i<(QL?850:1300);i++){
+    const x=49+hash(i,91)*56,z=-38+hash(i,92)*56,y=groundAt(x,z);
+    if(y<2||Math.hypot(x-103,z+10)<3.2||(x>53&&x<67&&z> -6.5)||
+       (x>65&&x<76&&z< -15&&z> -24)||nearTrail(x,z)<1.15)continue;
+    const r=.48+hash(i,93)*.94;
+    if(Math.min(groundAt(x+.53,z),groundAt(x-.53,z),groundAt(x,z+.53),groundAt(x,z-.53))<y-1.25)continue;
+    if(hash(i,94)<.18){
+      stones.push([x,z,y-.6,r,.74+r*.64]);
+    }else if(hash(i,95)<.18&&grove.every(p=>Math.hypot(p[0]-x,p[1]-z)>2.4)){
+      grove.push([x,z,y,r*.87,r]);
+    }else shrubs.push([x,z,y-.12,r,r]);
+  }
+  const dummy=new THREE.Object3D();
+  for(const [model,spots] of [[rock,stones],[scrub,shrubs],[pine,grove]]){
+    const mesh=new THREE.InstancedMesh(model.build(),coastMat,spots.length);
+    mesh.renderOrder=-1; // El agua transparente debe cubrir la parte sumergida.
+    spots.forEach(([x,z,y,r,h],i)=>{
+      dummy.position.set(x,y,z);
+      dummy.rotation.y=(hash(z,x)-.5)*(model===pine?1.3:6.28);
+      dummy.scale.set(r,h,r*(.55+.58*hash(x,52)));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i,dummy.matrix);
+      mesh.setColorAt(i,tmp.setScalar(.59+hash(x,z)*.64));
+    });
+    headlands.add(mesh);
+  }
+  scene.add(headlands);
+}
+
 /* Aldeas: el eje +Z señala la puerta. El zócalo se entierra en la ladera.
    Un mismo modelo sirve para todas las casas, con tejados teñidos por aldea. */
 function cottage(){
@@ -1236,7 +1356,7 @@ const port=village(60,1,[
   [-4.5,-5.1,-.25],[-1.46,-6.2,.14],[1.7,-6.45,-.1],[5.1,-5.9,-.37],
   [-2.06,-3.17,.18],[1.18,-2.65,-.19],[4.95,-2.75,-.17],[3.44,-.02,-.23]
 ],['#bd5332','#387082','#a84529','#d27e3e'],7.3);
-village(72,-21,[
+const nudillo=village(72,-21,[
   [-4.7,-.32,3.05],[-1.8,.74,2.82],[2.22,1.38,2.96],[-3.6,3.68,3.3],[.64,3.95,2.45]
 ],['#316778','#b45835','#357a83'],7.85);
 village(-48,-22,[
@@ -1262,6 +1382,122 @@ village(-48,-22,[
     }
   }
   port.add(at(new THREE.Mesh(pier.build(),solid),0,-height,0));
+}
+
+/* El camino del faro se hace visible al llegar las chispas a la costa.
+   Cada losa descansa sobre el relieve y se orienta con la curva. */
+const coastRoad=new THREE.Group();
+{
+  const path=parts(),lights=parts();
+  for(const points of coastPaths){
+    const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,0,z)));
+    const count=Math.ceil(curve.getLength()/.61);
+    for(let i=0;i<count;i++){
+      const t=i/count,{x,z}=curve.getPointAt(t),dir=curve.getTangentAt(t);
+      const y=groundAt(x,z);
+      const slab=new THREE.CylinderGeometry(.65,.75,.58,6).scale(1.14,1,.53)
+        .rotateY(Math.atan2(dir.x,dir.z)+.24*(hash(i,55)-.5)).translate(x,y-.19,z);
+      path.add(i%3?'#e3be88':'#c69d6d',slab);
+    }
+  }
+  // Faroles de latón y señales de madera en la bifurcación.
+  for(const [x,z] of [[67,-4.9],[72,-11],[75,-8.3],[84,-11.2],[93,-10.38],[99,-9.08],[71,-14.47]]){
+    const y=groundAt(x,z);
+    path.column('#5c3520',x,y+.62,z,.086,.128,1.84,6);
+    path.column('#224157',x,y+1.56,z,.22,.19,.13,6);
+    lights.column('#ffcf72',x,y+1.81,z,.16,.143,.38,6);
+    path.column('#194158',x,y+2.1,z,.052,.29,.24,6);
+    if(x===72){
+      path.box('#94512d',x+.52,y+1.32,z+.12,1.7,.29,.14,.04);
+      path.box('#915832',x-.48,y+.95,z+.12,1.57,.27,.14,-.08);
+    }
+  }
+  for(const [model,material] of [[path,solid],[lights,luminous]]){
+    const fade=material.clone();
+    fade.transparent=true;
+    fade.forceSinglePass=true;
+    coastRoad.add(new THREE.Mesh(model.build(),fade));
+  }
+  scene.add(coastRoad);
+}
+
+/* Artes de pesca de los Garfios. La red cuelga de los postes y los
+   flotadores siguen la curva de la relinga. */
+function fishingGear(site,x,z,angle,y=groundAt(x,z)){
+  const gear=parts(),rope='#deb77a',wood='#74422d',net='#245565';
+  const point=(u,v)=>[(u-.5)*3.36,2.09-1.35*v-.34*Math.sin(Math.PI*u),.19*Math.sin(v*Math.PI)];
+  for(const s of [-1,1]){
+    gear.column(wood,s*1.68,1.03,0,.085,.143,2.82,6);
+    gear.column(rope,s*1.68,2.11,0,.119,.119,.18,6);
+  }
+  for(let i=0;i<12;i++){
+    const u=i/12,v=(i+1)/12;
+    gear.beam(rope,point(u,0),point(v,0),.051);
+    gear.beam(net,point(u,1),point(v,1),.04);
+    gear.add(i%2?'#ffdf94':'#e47336',new THREE.IcosahedronGeometry(.097).translate(...point(u,0)));
+    for(let j=0;j<5;j++){
+      const a=j/5,b=(j+1)/5;
+      gear.beam(net,point(u,a),point(v,b),.024);
+      gear.beam(net,point(u,b),point(v,a),.024);
+    }
+  }
+  for(const [u,v] of [[.23,.34],[.47,.52],[.76,.29]]){
+    const [x,y,z]=point(u,v);
+    gear.add('#9dd8cf',new THREE.OctahedronGeometry(.15).scale(1,1.84,.64)
+      .rotateZ(-.33).translate(x,y,z+.05));
+    gear.face('#5f9fa7',[x-.08,y+.18,z+.05],[x-.24,y+.37,z+.04],[x+.03,y+.37,z+.04]);
+  }
+  for(const [dx,dz] of [[1.28,.54],[.77,.83]]){
+    gear.column(wood,dx,.2,dz,.27,.25,.72,8);
+    for(const y of [.07,.43])gear.column('#394450',dx,y,dz,.285,.285,.089,8);
+  }
+  const rack=new THREE.Mesh(gear.build(),solid);
+  rack.rotation.y=angle;
+  rack.position.set(x,y,z).sub(site.position);
+  site.add(rack);
+}
+fishingGear(port,66.33,.47,-.1);
+// El secadero de Nudillo se asoma a la cala, a la altura del último escalón.
+{
+  const dock=parts(),floor=groundAt(67.3,-21.32)-.74;
+  for(let i=0;i<14;i++)dock.box(i%2?'#9f623e':'#bd8252',64.84+.33*i,floor-.09,-23.72,.31,.18,2.38);
+  for(const z of [-24.71,-22.76]){
+    dock.box('#5b3629',67,floor-.31,z,4.75,.27,.21);
+    for(const x of [64.92,66.27,67.69,69.05]){
+      dock.column('#6a432b',x,(floor-3.3)/2,z,.11,.16,floor+4.1,6);
+      dock.column('#ceb880',x,floor+.27,z,.14,.09,.12,6);
+    }
+  }
+  const deck=new THREE.Mesh(dock.build(),solid);
+  deck.position.copy(nudillo.position).negate();
+  nudillo.add(deck);
+  fishingGear(nudillo,66.92,-23.96,Math.PI,floor);
+}
+{
+  const deck=parts(),lamps=parts();
+  for(const x of [.76,2.52]){
+    deck.column('#66351f',x,1.87,8.06,.069,.11,1.54,6);
+    deck.column('#183b4b',x,2.65,8.06,.23,.2,.12,6);
+    lamps.column('#ffcd73',x,2.9,8.06,.16,.15,.4,6);
+    deck.column('#226174',x,3.18,8.06,.046,.265,.22,6);
+    for(const z of [3.77,5.95]){
+      for(const s of [-1,1])deck.beam('#e6c992',[x,1.27,z+1.055*(1+s)],[x,.96,z+1.055],.047);
+    }
+  }
+  // Banderines entre las dos luces de entrada del muelle.
+  for(let i=0;i<7;i++){
+    const a=i/7,b=(i+1)/7;
+    const p=u=>[.76+1.76*u,2.52-.34*Math.sin(Math.PI*u),8.06];
+    const [x,y,z]=p((a+b)/2);
+    deck.beam('#f9d69e',p(a),p(b),.032);
+    deck.face(['#eb6830','#ffe2a3','#158ca3'][i%3],p(a),p(b),[x+.1,y-.29,z+.08]);
+  }
+  for(const [x,z] of [[1.07,4.09],[1.08,4.79],[2.19,6.45]]){
+    deck.box('#96512d',x,1.08,z,.55,.54,.6);
+    for(const d of [-.21,.21])deck.box('#e9bf7d',x+d,1.08,z,.064,.59,.64);
+  }
+  port.add(at(new THREE.Mesh(deck.build(),solid),0,-port.position.y,0),
+    at(new THREE.Mesh(lamps.build(),luminous),0,-port.position.y,0));
 }
 
 /* Barcas de los Garfios. Cada cuaderna define posición longitudinal,
@@ -1468,20 +1704,106 @@ let flame,templeEmbers,templeSite;
   templeSite=found(g,6.8,{target:flame.getWorldPosition(new THREE.Vector3())});
 }
 
-/* Faro de la Uña: torre torneada, linterna y haz giratorio */
-let beam;
-{const x=103,z=-10,g=new THREE.Group();
- const prof=[[1.7,0],[1.55,.5],[1.15,1.1],[.9,6.4],[1.25,6.5],[1.25,6.8],[0,6.8]].map(([r,y])=>new THREE.Vector2(r,y));
- g.add(new THREE.Mesh(new THREE.LatheGeometry(prof,14),M('#ece7dc',{flatShading:false})));
- [2.2,4.4].forEach(y=>g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.07-(y-1.1)*.047,1.1-(y-1.1)*.047,.7,14),M('#a8473a',{flatShading:false})),0,y,0)));
- g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,1.3,10),new THREE.MeshBasicMaterial({color:'#8ff2e2',transparent:true,opacity:.9})),0,7.45,0));
- g.add(at(new THREE.Mesh(new THREE.ConeGeometry(1.05,1,10),M('#2f3236')),0,8.6,0));
- const bg=new THREE.ConeGeometry(2.6,28,20,1,true);bg.translate(0,-14,0);bg.rotateZ(Math.PI/2);
- beam=new THREE.Mesh(bg,new THREE.MeshBasicMaterial({color:'#9ff7ea',transparent:true,opacity:.16,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
- beam.position.y=7.45;g.add(beam);
- g.add(at(new THREE.PointLight('#6fe0d0',40,40,1.2),0,7.6,0));
- g.add(at(glow('#8ff2e2',9,.5),0,7.45,0));
- g.position.set(x,gy(x,z),z);found(g,8.35)}
+/* Faro de la Uña. Una lágrima de agua de mar flota sobre la cubeta. */
+const lighthouse=new THREE.Group();
+let beam,seaDrop,lanternGlow;
+{
+  const {x,z}=PL.find(p=>p.id==='faro'),base=groundAt(x-2,z)+.56;
+  const tower=parts(),lit=parts(),waterGlass=parts();
+  const navy='#173957',brass='#e3aa56',cream='#fff1cf',copper='#a35635',slate='#354658';
+  const polar=(a,r,h)=>[r*Math.sin(a),h,r*Math.cos(a)];
+  const ring=(c,y,r,w)=>tower.add(c,new THREE.TorusGeometry(r,w,5,16).rotateX(Math.PI/2).translate(0,y,0));
+  function course(c,y0,y1,r0,r1){
+    tower.column(c,0,(y0+y1)/2,0,r1,r0,y1-y0,16);
+  }
+  // El basamento se empotra en el risco y la puerta mira al sendero.
+  course('#705950',-base-3,-1.03,2.93,2.26);
+  // Sillares alternos sobre el nivel del agua.
+  for(let row=0;row<5;row++){
+    const y=-1.39-row*.68,r=2.31+row*.064;
+    for(let j=0;j<12;j++){
+      const angle=(j+row*.5)*Math.PI/6;
+      tower.add(['#b08a69','#927660','#a47f60'][(j+row)%3],
+        new THREE.CylinderGeometry(r,r+.065,.65,3,1,false,angle,.516).translate(0,y,0));
+    }
+  }
+  course('#967459',-1.03,-.66,2.36,2.12);
+  course(slate,-.66,-.12,2.12,2.03);
+  course('#ab805d',-.12,.23,2.12,1.94);
+  course(cream,.23,.41,1.94,1.93);
+  course(navy,.41,1.08,1.66,1.48);
+  const radius=y=>1.49-(y-1)*.075;
+  const bands=[1.08,2.82,3.61,5.23,6.02,7.12];
+  for(let i=1;i<bands.length;i++){
+    const lo=bands[i-1],hi=bands[i];
+    course(i%2?cream:navy,lo,hi,radius(lo),radius(hi));
+    ring(brass,lo,radius(lo),.048);
+  }
+  tower.box(copper,-1.49,1.25,0,.24,1.69,1.04);
+  tower.box('#34282a',-1.64,1.19,0,.12,1.52,.8);
+  lit.box('#ffd885',-1.71,1.58,0,.04,.43,.47);
+  tower.box(brass,-1.55,2.12,0,.73,.13,1.32);
+  for(let i=0;i<4;i++)tower.box('#d0b38b',-1.96-.31*i,.23-i*.13,0,.36,.34,1.34);
+  // Ojos de buey y ménsulas bajo la galería.
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    for(const y of (i%2?[4.42]:[1.99,6.56])){
+      if(i===6&&y<2)continue;
+      const p=polar(a,radius(y)+.025,y);
+      tower.add(navy,new THREE.TorusGeometry(.267,.096,5,10).rotateY(a).translate(...p));
+      tower.add(brass,new THREE.TorusGeometry(.214,.053,5,10).rotateY(a).translate(...polar(a,radius(y)+.103,y)));
+      lit.add('#ffda80',new THREE.CircleGeometry(.216,10).rotateY(a).translate(...p));
+    }
+    tower.beam(slate,polar(a,1,6.88),polar(a,1.8,7.59),.19);
+  }
+  course(navy,7.08,7.61,1.15,1.66);
+  course(brass,7.61,7.74,1.92,1.92);
+  course(slate,7.74,7.9,1.89,1.89);
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    tower.beam(navy,polar(a,1.81,7.85),polar(a,1.81,8.63),.067);
+    if(i%2) tower.beam(navy,polar(a,1.1,8),polar(a,1.1,10.11),.105);
+  }
+  ring(brass,8.63,1.81,.056);
+  ring(slate,8.23,1.81,.033);
+  course(navy,7.9,8.19,1.24,1.07);
+  ring(brass,8.2,1.08,.079);
+  course(navy,10.06,10.24,1.42,1.46);
+  course('#236069',10.24,11.32,1.46,.21);
+  ring(brass,10.24,1.46,.062);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    tower.beam(brass,polar(a,1.48,10.25),polar(a,.2,11.34),.053);
+  }
+  tower.column(brass,0,11.78,0,.05,.12,1.06);
+  tower.add(brass,new THREE.SphereGeometry(.2,8,5).translate(0,11.42,0));
+  tower.face('#d45c38',[0,12.22,0],[0,11.67,0],[1.62,11.94,.23]);
+  const contour=[[0,-.64],[.33,-.55],[.49,-.29],[.45,.02],[.27,.32],[0,.85]];
+  waterGlass.add('#56ffe9',new THREE.LatheGeometry(contour.map(p=>new THREE.Vector2(...p)),12));
+  const spiral=[];
+  for(let i=0;i<=32;i++)spiral.push(new THREE.Vector3(...polar(i*.34,.68-i*.008,-.59+i*.037)));
+  waterGlass.add('#f2fff5',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiral),36,.044,5));
+  seaDrop=at(new THREE.Mesh(waterGlass.build(),luminous),0,9.05,0);
+  lanternGlow=at(glow('#59ffe9',6,.72),0,9.05,0);
+  // El haz se disipa gradualmente, sin una tapa visible al final del cono.
+  const shaft=new THREE.CylinderGeometry(.37,3.1,31,20,1,true).translate(0,-15.5,0).rotateZ(Math.PI/2);
+  beam=at(new THREE.Mesh(shaft,new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+    vertexShader:`varying float strength;
+      void main(){
+        strength=uv.y;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying float strength;
+      void main(){
+        gl_FragColor=vec4(.38,1.,.92,.21*strength*strength);
+      }`
+  })),0,9.05,0);
+  lighthouse.add(new THREE.Mesh(tower.build(),solid),new THREE.Mesh(lit.build(),luminous),
+    seaDrop,lanternGlow,beam,at(new THREE.PointLight('#60ffec',19,29,1.3),0,9.1,0));
+  lighthouse.position.set(x,base,z);
+  found(lighthouse,8.35,{target:new THREE.Vector3(x,base+9.05,z)});
+}
 
 /* Observatorio de las Cadenas: torre y cadena de espuma que sube hacia Thaal */
 const chain=[];let chainMesh;
@@ -2156,6 +2478,7 @@ REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>ope
 mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
 PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
 const forestLabel=REG.find(r=>r.id==='bosque').lb;
+const coastLabel=REG.find(r=>r.id==='dedos').lb;
 let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if(o)o.el.classList.add('on')};
 
 /* ---------- Cámara ---------- */
@@ -2175,10 +2498,13 @@ function focusPlace(p,dist){
   const view={
     puerta:{height:4.8,span:14,az:.28,elev:.4},
     arbol:{height:8.4,span:25,az:.17,elev:.37},
-    claro:{height:1.6,span:17,az:.49,elev:.52}
+    claro:{height:1.6,span:17,az:.49,elev:.52},
+    garfio:{height:.53,span:20,az:-.42,elev:.54},
+    nudillo:{height:1.28,span:17,az:-2.76,elev:.56},
+    faro:{height:6.2,span:20,az:1.12,elev:.32}
   }[p.id];
   if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
-  fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,p.id==='arbol'?36:0);
+  fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,p.id==='arbol'||p.id==='faro'?36:0);
 }
 // Elegir el hueco junto a la cabecera o debajo de ella según la forma del modelo.
 function fitLandmark(x,y,z,az,elev,width,height,labelSpace=0){
@@ -2234,6 +2560,7 @@ function openReg(id){
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
   showPanel();
   if(id==='bosque'&&era>0)fitLandmark(-62,8,-29,.1,.6,75,37,22);
+  else if(id==='dedos'&&era>0)fitLandmark(77,3,-10,.04,.87,73,61);
   else fly(r.x,id==='corazon'?6:1,r.z,id==='mar'?150:id==='corazon'?90:80);
 }
 function openPl(id){
@@ -2618,9 +2945,9 @@ renderer.setAnimationLoop(()=>{
     }
   }
   const fw=era>=1&&landscape?1:0;
-  fmat.opacity+=(fw-fmat.opacity)*(reduce?1:Math.min(1,dt*3));
-  forest.visible=fmat.opacity>.02;
-  fireflyMat.opacity=fmat.opacity;
+  const growth=fmat.opacity+(fw-fmat.opacity)*(reduce?1:Math.min(1,dt*3));
+  fmat.opacity=fireflyMat.opacity=coastMat.opacity=growth;
+  forest.visible=headlands.visible=growth>.02;
   templeLight.intensity=reduce?13.5:12+Math.random()*3;
   const tt=now*.001;
   if(forest.visible&&!reduce)whisper(tt);
@@ -2638,7 +2965,14 @@ renderer.setAnimationLoop(()=>{
   if(!reduce)flame.scale.set(1,1+Math.sin(tt*17)*.08+Math.random()*.08,1);
   for(let i=0;i<60;i++){emberPts[i*3+1]+=dt*(1.2+(i%5)*.3);emberPts[i*3]+=Math.sin(tt*2+i)*dt*.3;if(emberPts[i*3+1]>9){emberPts[i*3+1]=2.6;emberPts[i*3]=(Math.random()-.5)*.6}}
   templeEmbers.attributes.position.needsUpdate=true;
-  if(!reduce)beam.rotation.y+=dt*.9;
+  coastRoad.visible=lighthouse.visible;
+  if(coastRoad.visible)for(const mesh of coastRoad.children)mesh.material.opacity=lighthouse.scale.x;
+  if(lighthouse.visible&&!reduce){
+    beam.rotation.y+=dt*.74;
+    seaDrop.rotation.y=tt*.86;
+    seaDrop.position.y=9.05+.085*Math.sin(tt*1.8);
+    lanternGlow.material.opacity=.67+.12*Math.sin(tt*1.8);
+  }
   for(let i=0;i<chain.length;i++){const c=chain[i],s=1+.14*Math.sin(tt*2.2-c.u*9);_is.set(s,s,s);_im.compose(c.pos,c.quat,_is);chainMesh.setMatrixAt(i,_im)}
   chainMesh.instanceMatrix.needsUpdate=true;
   if(sareth.visible&&!reduce)animateSareth(tt);
@@ -2742,9 +3076,10 @@ renderer.setAnimationLoop(()=>{
   renderer.render(scene,camera);
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
-  const nearForest=controls.target.distanceToSquared(forestLabel.pos)<24*24&&camera.position.distanceTo(forestLabel.pos)<205;
+  const closeRegion=controls.target.distanceToSquared(coastLabel.pos)<42*42?coastLabel:
+    controls.target.distanceToSquared(forestLabel.pos)<24*24&&camera.position.distanceTo(forestLabel.pos)<205?forestLabel:null;
   for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
-    if(nearForest&&l===forestLabel)vis=false;
+    if(l===closeRegion)vis=false;
     if(l.kind==='pl'&&d>150&&l!==selLb)vis=false;if(l.kind==='reg'&&d<48)vis=false;
     if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else{l.x=(v.x+1)/2*w;l.y=(1-v.y)/2*h;l.el.style.transform=`translate(${l.x}px,${l.y}px) translate(-50%,-100%)`;cand.push(l)}}
     l.el.style.display=vis?'block':'none'}
@@ -2753,8 +3088,8 @@ renderer.setAnimationLoop(()=>{
   for(const l of cand){
     if(!l.w){l.w=l.el.offsetWidth;l.h=l.el.offsetHeight}
     const x0=l.x-l.w/2,y0=l.y-l.h,cy=l.y-l.h/2;let ok=true;
-    // Al encuadrar el bosque, evitar nombres cortados en los bordes de la ficha.
-    if(nearForest){
+    // Al encuadrar una región, evitar nombres cortados en los bordes de la ficha.
+    if(closeRegion){
       ok=x0>=0&&x0+l.w<=w&&y0>=0&&l.y<=h&&
         !obs.some(o=>x0<o.right&&x0+l.w>o.left&&y0<o.bottom&&l.y>o.top);
     }else for(const o of obs)if(l.x>o.left&&l.x<o.right&&cy>o.top&&cy<o.bottom){ok=false;break}
