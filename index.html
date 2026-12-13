@@ -335,7 +335,7 @@ const PL=[
  {id:'faro',n:'El Faro de la Uña',r:'dedos',x:103,z:-10,e:[2,3],lift:10,l:'Está en la punta del dedo más largo y no se enciende con fuego, sino con agua de mar que brilla cuando Ondria está triste. Los Garfios leen el futuro en su color.'},
  {id:'torre',n:'La Torre Hundida',r:'bahia',x:-50,z:23,e:[2,3],lift:8,l:'El rey Orvane construyó una torre de hierro y basalto para llegar al corazón de Kor por debajo de la tierra. Cuando estaba por tocarlo, Ondria subió la marea en una sola noche y hundió la ciudad entera. La punta de la torre todavía asoma sobre el agua.'},
  {id:'muelle',n:'El Muelle de los Ahogados',r:'bahia',x:-74,z:31,e:[3],lift:3,l:'En las noches sin luna se oyen campanas bajo el agua. Los Orvanos creen que la ciudad sigue viva allá abajo, esperando a que alguien termine lo que empezó su rey.'},
- {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:10,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
+ {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:11.6,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
  {id:'espejo',n:'El Espejo Blanco',r:'salinas',x:25,z:54,e:[1,2,3],lift:3,l:'Un lago seco tan liso que refleja el cielo. Los muertos que caminan hacia el sur llegan hasta aquí y se disuelven en su reflejo.'},
  {id:'islote',n:'El Islote del Llanto',r:'mar',x:38,z:32,e:[1,2,3],lift:4,l:'Una roca solitaria en medio del mar interior. Dicen que es el lugar donde cayó la última lágrima de Ondria.'}
 ];
@@ -916,8 +916,93 @@ const motes=[];let moteMesh;
  g.add(at(new THREE.PointLight('#bff5e6',14,32,1.2),0,12,0));
  g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
 
-/* Aldeas: una InstancedMesh para paredes y otra para tejados (antes, 2 mallas por casa) */
-const YA=new THREE.Vector3(0,1,0),ONE=new THREE.Vector3(1,1,1);
+/* Piezas de maquetas. Los colores van en los vértices para poder unir
+   madera, piedra y metal sin una llamada de dibujo por cada detalle. */
+const YA=new THREE.Vector3(0,1,0);
+const solid=M('#ffffff',{vertexColors:true,side:THREE.DoubleSide});
+const luminous=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+function parts(){
+  const shapes=[],colors=[];
+  function add(color,shape){
+    shapes.push(shape);
+    colors.push(C(color));
+  }
+  function box(color,x,y,z,w,h,d,tilt=0){
+    add(color,new THREE.BoxGeometry(w,h,d).rotateZ(tilt).translate(x,y,z));
+  }
+  function column(color,x,y,z,top,bottom,h,sides=8){
+    add(color,new THREE.CylinderGeometry(top,bottom,h,sides).translate(x,y,z));
+  }
+  function beam(color,a,b,width){
+    const p=new THREE.Vector3(...a),q=new THREE.Vector3(...b),axis=q.clone().sub(p);
+    const bar=new THREE.BoxGeometry(width,axis.length(),width);
+    bar.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(YA,axis.normalize()));
+    p.lerp(q,.5);
+    add(color,bar.translate(p.x,p.y,p.z));
+  }
+  function face(color,a,b,c,d){
+    const f=new THREE.BufferGeometry().setFromPoints((d?[a,b,c,a,c,d]:[a,b,c]).map(p=>new THREE.Vector3(...p)));
+    f.computeVertexNormals();
+    add(color,f);
+  }
+  function build(){
+    const geo=mergeGeo(shapes),rgb=new Float32Array(geo.attributes.position.count*3);
+    let offset=0;
+    shapes.forEach((shape,i)=>{
+      const count=shape.index?shape.index.count:shape.attributes.position.count;
+      for(let j=0;j<count;j++)colors[i].toArray(rgb,3*offset++);
+    });
+    geo.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+    return geo;
+  }
+  return {add,box,column,beam,face,build};
+}
+
+/* Aldeas: el eje +Z señala la puerta. El zócalo se entierra en la ladera.
+   Un mismo modelo sirve para todas las casas, con tejados teñidos por aldea. */
+function cottage(){
+  const body=parts(),roof=parts(),lit=parts();
+  const wood='#623824',trim='#995a32',wall='#f4d9a1',amber='#ffd16b';
+  body.box('#78675c',0,-.42,0,1.83,1.3,1.87);
+  body.box(wall,0,.79,0,1.72,1.18,1.76);
+  body.box(wood,0,.26,0,1.86,.11,1.92);
+  body.box(wood,0,1.31,0,1.92,.12,1.94);
+  for(const s of [-1,1]){
+    // Hastiales con ventana en el desván y vigas vistas.
+    body.face(wall,[-.86,1.35,s*.88],[.86,1.35,s*.88],[0,2.27,s*.88]);
+    body.box(wood,0,1.7,s*.89,.1,.85,.09);
+    body.box(wood,0,1.65,s*.91,.38,.38,.08,Math.PI/4);
+    lit.box(amber,0,1.65,s*.96,.24,.24,.04,Math.PI/4);
+    for(const r of [-1,1]){
+      body.box(wood,s*.835,.79,r*.854,.11,1.12,.13);
+      body.beam(wood,[0,2.34,r*1.05],[s*1.08,1.24,r*1.05],.12);
+    }
+    // Marcos laterales, travesaños y alféizares.
+    body.box(wood,s*.87,.82,0,.08,.65,.86);
+    lit.box(amber,s*.916,.82,0,.022,.46,.67);
+    body.box(wood,s*.94,.82,0,.04,.51,.06);
+    body.box(trim,s*.93,.51,0,.18,.09,.98);
+    const x=s*.56;
+    body.box(wood,x,.85,0,.38,.56,1.81);
+    lit.box(amber,x,.85,0,.26,.40,1.84);
+    body.box(trim,x,.57,0,.46,.08,1.98);
+    // Hileras solapadas de tejas y remate de madera en la cumbrera.
+    for(let j=0;j<4;j++){
+      const u=(j+.5)/4;
+      roof.box(['#ffffff','#edeced','#dfdad5','#d2cec6'][j],s*u*1.06,2.37-u*1.06,0,.43,.10,2.04,-s*.71);
+    }
+  }
+  body.box(wood,0,2.39,0,.18,.16,2.3);
+  body.box(wood,0,.65,.916,.57,.94,.12);
+  body.box(trim,0,.63,.985,.39,.76,.045);
+  body.box('#e3ae5c',.12,.63,1.02,.055,.06,.04);
+  body.box('#a0967e',0,-.31,1.08,.79,1.04,.35);
+  body.box('#887761',0,-.46,1.37,.85,.9,.24);
+  body.box('#84574a',.47,2.13,-.41,.29,.76,.33);
+  body.box('#50352b',.47,2.53,-.41,.38,.12,.41);
+  return [body.build(),roof.build(),lit.build()];
+}
+const houseGeo=cottage();
 /* La posición del grupo fija el destino de la chispa y su llegada
    marca el instante en que se construye cada lugar. */
 const settlements=[],fires=[];
@@ -933,76 +1018,262 @@ function found(g,arrival,{target,sink}={}){
   put(g,[2,3],{arrival,sink});
   return site;
 }
-function village(cx,cz,n,wall,roof,arrival){
-  const g=new THREE.Group(),base=gy(cx,cz);
-  const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1.5,1.1,1.7),M(wall),n);
-  const roofs=new THREE.InstancedMesh(new THREE.ConeGeometry(1.25,.9,4),M(roof),n);
-  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),qr=new THREE.Quaternion(),
-        p=new THREE.Vector3(),roofQ=new THREE.Quaternion().setFromAxisAngle(YA,Math.PI/4);
-  for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,r=1+rnd()*4.5,x=cx+Math.cos(a)*r,z=cz+Math.sin(a)*r,y=gy(x,z)-base;
-    q.setFromAxisAngle(YA,rnd()*3);
-    p.set(x-cx,y+.55,z-cz);m4.compose(p,q,ONE);walls.setMatrixAt(i,m4);
-    qr.copy(q).multiply(roofQ);
-    p.set(x-cx,y+1.55,z-cz);m4.compose(p,qr,ONE);roofs.setMatrixAt(i,m4)}
-  walls.instanceMatrix.needsUpdate=roofs.instanceMatrix.needsUpdate=true;
-  // Una ventana por casa, orientada igual que el tejado.
-  const windows=new THREE.InstancedMesh(new THREE.BoxGeometry(.38,.48,1.76),
-    new THREE.MeshBasicMaterial({color:0xffdb86,fog:false}),n);
-  for(let i=0;i<n;i++){walls.getMatrixAt(i,m4);windows.setMatrixAt(i,m4)}
+function village(cx,cz,lots,tiles,arrival){
+  const g=new THREE.Group(),base=groundAt(cx,cz);
+  const houses=houseGeo.map((geo,i)=>new THREE.InstancedMesh(geo,i===2?luminous:solid,lots.length));
+  const house=new THREE.Object3D();
+  lots.forEach(([x,z,yaw],i)=>{
+    const size=.88+rnd()*.16;
+    house.scale.set(size,.92+rnd()*.24,size);
+    house.rotation.y=yaw+(rnd()-.5)*.12;
+    house.position.set(x,groundAt(cx+x,cz+z)-base+.08,z);
+    house.updateMatrix();
+    for(const part of houses)part.setMatrixAt(i,house.matrix);
+    houses[1].setColorAt(i,C(tiles[i%tiles.length]));
+  });
   const fire=new THREE.Group();
-  fire.add(at(new THREE.Mesh(new THREE.ConeGeometry(.68,2.1,6),
-    new THREE.MeshBasicMaterial({color:0xffac3e})),0,1,0),at(glow('#ff9c31',10,.94),0,1.3,0));
+  fire.add(at(new THREE.Mesh(new THREE.ConeGeometry(.54,1.72,6),
+    new THREE.MeshBasicMaterial({color:0xffac3e})),0,.85,0),at(glow('#ff9c31',6.4,.78),0,1,0));
   fires.push(fire);
-  g.add(walls,roofs,windows,fire);g.position.set(cx,base,cz);found(g,arrival);
+  g.add(...houses,fire);g.position.set(cx,base,cz);found(g,arrival);
+  return g;
 }
-village(60,1,8,'#c9b48a','#6b4a35',7.3);
-village(72,-21,5,'#c9b48a','#6b4a35',7.85);
-village(-48,-22,4,'#7d8a70','#3f5a3c',7.55);
+// Solares en terreno firme, con un claro para la hoguera y la llegada de las chispas.
+const port=village(60,1,[
+  [-4.5,-5.1,-.25],[-1.46,-6.2,.14],[1.7,-6.45,-.1],[5.1,-5.9,-.37],
+  [-2.06,-3.17,.18],[1.18,-2.65,-.19],[4.95,-2.75,-.17],[3.44,-.02,-.23]
+],['#bd5332','#387082','#a84529','#d27e3e'],7.3);
+village(72,-21,[
+  [-4.7,-.32,3.05],[-1.8,.74,2.82],[2.22,1.38,2.96],[-3.6,3.68,3.3],[.64,3.95,2.45]
+],['#316778','#b45835','#357a83'],7.85);
+village(-48,-22,[
+  [-4.72,-2.38,.79],[-3,-5.06,.23],[.12,-3.73,-.3],[-2.56,.29,1.27]
+],['#416754','#78915b','#406254'],7.55);
 
-/* Barcas de los Garfios: 3 InstancedMesh (casco, mástil, vela) en vez de 15 mallas */
+// El embarcadero nace con Puerto Garfio. Los pilotes bajan por debajo de la bajamar.
+{
+  const pier=parts(),wood='#663c2d',plank='#ad7247';
+  const height=port.position.y;
+  pier.box(wood,1.64,3.02,.83,1.76,.36,.79);
+  for(let i=0;i<8;i++){
+    const y=THREE.MathUtils.lerp(3.2,.82,i/7);
+    pier.box(plank,1.64,y-.21,1.37+i*.3,1.76,.42,.3);
+  }
+  for(let i=0;i<12;i++)pier.box(i%2?plank:'#be895a',1.64,.75,3.8+i*.39,2.04,.14,.37);
+  for(const x of [.76,2.52]){
+    pier.box(wood,x,.55,4.92,.19,.27,6.64);
+    for(const z of [2.18,3.77,5.95,8.06]){
+      const top=z<3?2.48:1.32;
+      pier.column(wood,x,(top-3.5)/2,z,.13,.16,top+3.5);
+      pier.column('#d6a967',x,top-.14,z,.147,.147,.12);
+    }
+  }
+  port.add(at(new THREE.Mesh(pier.build(),solid),0,-height,0));
+}
+
+/* Barcas de los Garfios. Cada cuaderna define posición longitudinal,
+   semimanga y altura de la borda. La proa apunta hacia +Z. */
 const boats=[],boatI=[];
-{const g=new THREE.Group(),hullM=M('#6b4a35'),sailM=new THREE.MeshStandardMaterial({color:'#efe6d2',side:THREE.DoubleSide,flatShading:true});
- const sail=new THREE.Shape();sail.moveTo(0,0);sail.lineTo(0,2.4);sail.lineTo(1.5,0);sail.lineTo(0,0);
- const list=[[44,6],[42,-2],[47,12],[38,3],[49,-9]].map((v,i)=>[v[0],v[1],i]).filter(([x,z])=>land(x,z,false)[0]<=-.4);
- if(list.length){
-   /* las transformaciones locales de cada pieza se hornean en la geometría */
-   const hullGeo=new THREE.CylinderGeometry(.6,.6,3,8,1,false,0,Math.PI).rotateZ(Math.PI/2).rotateY(Math.PI/2).translate(0,.35,0);
-   const mastGeo=new THREE.CylinderGeometry(.06,.06,2.8,4).translate(0,1.6,0);
-   const sailGeo=new THREE.ShapeGeometry(sail).rotateY(Math.PI/2).translate(0,.5,0);
-   const n=list.length;
-   boatI.push(new THREE.InstancedMesh(hullGeo,hullM,n),new THREE.InstancedMesh(mastGeo,hullM,n),new THREE.InstancedMesh(sailGeo,sailM,n));
-   for(const m of boatI){m.frustumCulled=false;g.add(m)}
-   list.forEach(([x,z,oi])=>boats.push({x,z,rot:rnd()*6.28,p:oi*1.7}));
- }
- // Se despliegan en el fondeadero, sin deslizarse desde el volcán.
- g.position.x=44;
- for(const boat of boats)boat.x-=g.position.x;
- found(g,8.1)}
+const anchorage=new THREE.Group();
+{
+  const hull=parts(),sail=parts(),lamps=parts();
+  const oak='#733e2a',rail='#d39150',gold='#ffcc78',rope='#9a7855';
+  const ribs=[[-1.72,.39,.66],[-1.3,.67,.53],[-.45,.79,.44],[.46,.76,.46],[1.28,.49,.64],[1.95,.025,.96]];
+  function section([z,w,h],side){
+    return [[0,-.44,z*.76],[side*w*.76,-.08,z*.91],[side*w*.93,h-.26,z*.97],
+      [side*w,h-.09,z],[side*w,h,z],[side*w*.88,h,z],[side*w*.88,h-.17,z*.97],[0,h-.17,z*.97]];
+  }
+  const bands=['#462527',oak,'#136168',rail,gold,oak,'#c2824a'];
+  for(const side of [-1,1]){
+    const ring=ribs.map(r=>section(r,side));
+    for(let j=1;j<ring.length;j++){
+      const a=ring[j-1],b=ring[j];
+      bands.forEach((color,i)=>hull.face(color,a[i],b[i],b[i+1],a[i+1]));
+    }
+    for(const end of [ring[0],ring[ring.length-1]]){
+      for(let i=1;i<end.length-1;i++)hull.face(oak,end[0],end[i],end[i+1]);
+    }
+    hull.beam(rope,[side*.68,.48,-.65],[0,3.41,.2],.023);
+  }
+  hull.beam(rail,[0,.03,1.67],[0,1.17,2.04],.105);
+  hull.beam(oak,[0,.21,.2],[0,3.93,.2],.115);
+  hull.beam(rail,[0,1,.2],[.79,1.14,-1.75],.078);
+  hull.beam(rope,[0,3.52,.2],[0,1.14,2.03],.026);
+  for(const z of [-.86,.72])hull.box('#965836',0,.42,z,1.27,.09,.26);
+  if(!QL){
+    hull.column('#91512c',-.31,.49,-.45,.19,.18,.44);
+    for(const y of [.35,.62])hull.column('#543432',-.31,y,-.45,.2,.2,.048);
+    for(const x of [-.45,-.22,.22,.45])hull.beam(oak,[x,.284,-.45],[x,.304,.46],.018);
+  }
+  // Farol de popa y gallardete.
+  hull.column(oak,0,.9,-1.51,.045,.045,.97,5);
+  hull.column(rail,0,1.16,-1.51,.15,.1,.09,6);
+  lamps.column('#ffe093',0,1.31,-1.51,.115,.095,.24,6);
+  hull.column(oak,0,1.48,-1.51,.05,.18,.13,6);
+  hull.face('#f05c32',[0,3.94,.2],[0,3.57,.2],[.15,3.7,-.24],[.15,3.99,-.24]);
+  hull.face('#e95928',[.15,3.99,-.24],[.15,3.7,-.24],[.06,3.83,-.87]);
 
-/* Templo de la Brasa: plataforma, columnas, escalinata y brasero */
+  // Paños curvos entre el mástil y los cabos, con una franja de color en el pujamen.
+  function canvas(top,foot,edge,belly){
+    const rows=[0,.07,.16,.39,.62,.82,1];
+    const point=(u,v)=>[
+      edge[0]*u*(1-v)+belly*Math.sin(u*Math.PI)*(1-v*v),
+      foot+(top-foot)*v+u*(edge[1]-foot)*(1-v),
+      .2+u*(edge[2]-.2)*(1-v)
+    ];
+    for(let j=1;j<rows.length;j++){
+      const a=rows[j-1],b=rows[j];
+      for(let i=0;i<5;i++){
+        const u=i/5,v=(i+1)/5;
+        const color=j===2?'#249092':i%2?'#f9e4b7':'#fff5d6';
+        sail.face(color,point(u,a),point(v,a),point(v,b),b<1?point(u,b):null);
+      }
+    }
+  }
+  canvas(3.57,1.05,[.77,1.19,-1.69],.44);
+  canvas(3.07,1.11,[.02,1.13,1.87],.24);
+  const berths=[[44,6],[42,-2],[47,12],[38,3],[59.46,6.14,2.96]];
+  anchorage.position.x=44;
+  for(const [x,z,heading] of berths){
+    const angle=rnd()*Math.PI*2;
+    if(groundAt(x,z)<-.4)boats.push({x:x-anchorage.position.x,z,rot:heading??angle,p:boats.length*1.7});
+  }
+  const linen=M('#ffffff',{vertexColors:true,side:THREE.DoubleSide,emissive:'#725d40',emissiveIntensity:.36});
+  for(const [model,mat] of [[hull,solid],[sail,linen],[lamps,luminous]]){
+    const batch=new THREE.InstancedMesh(model.build(),mat,boats.length);
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // El volumen de las barcas abarca el fondeadero, incluido el atraque.
+    batch.boundingSphere=new THREE.Sphere(new THREE.Vector3(4,1.8,4),15);
+    boatI.push(batch);anchorage.add(batch);
+  }
+  found(anchorage,8.1);
+}
+
+/* Templo de la Brasa. La fachada mira cuesta abajo y deja el altar al
+   descubierto para recibir la primera chispa incluso visto desde arriba. */
 const emberPts=new Float32Array(60*3);
-const templeLight=new THREE.PointLight('#ff8a55',0,26,1.2);
+const templeLight=new THREE.PointLight('#ff924f',0,20,1.35);
 let flame,templeEmbers,templeSite;
-{const x=13,z=5,g=new THREE.Group(),st=M('#3d322c'),dk=M('#231b18'),ro=M('#5a3a2c');
- g.add(at(new THREE.Mesh(new THREE.BoxGeometry(8,1,6),st),0,.5,0));
- for(let i=0;i<4;i++)g.add(at(new THREE.Mesh(new THREE.BoxGeometry(4,.3,.75),st),0,.85-i*.28,3.35+i*.7));
- g.add(at(new THREE.Mesh(new THREE.BoxGeometry(7,3.4,1),dk),0,2.7,-2.3));
- for(let i=0;i<6;i++)g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.32,.38,3,8),st),-3+i*1.2,2.5,2.2));
- g.add(at(new THREE.Mesh(new THREE.BoxGeometry(8,.6,5.8),st),0,4.3,0));
- const pr=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,8.4,3),ro);pr.rotation.z=Math.PI/2;pr.rotation.x=Math.PI/2;pr.scale.set(1,1,.55);g.add(at(pr,0,5.2,0));
- g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(.75,.45,.9,10),dk),0,1.45,.9));
- flame=new THREE.Group();
- flame.add(new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),new THREE.MeshBasicMaterial({color:'#ff9a5c',transparent:true,opacity:.9})));
- flame.add(new THREE.Mesh(new THREE.ConeGeometry(.28,1.1,7),new THREE.MeshBasicMaterial({color:'#fff0c8'})));
- flame.position.set(0,2.75,.9);g.add(flame);
- for(let i=0;i<60;i++){emberPts[i*3]=(Math.random()-.5)*.8;emberPts[i*3+1]=2+Math.random()*6;emberPts[i*3+2]=.9+(Math.random()-.5)*.8}
- const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(emberPts,3));
- g.add(new THREE.Points(eg,new THREE.PointsMaterial({color:'#ffb27a',size:.22,transparent:true,opacity:.85,depthWrite:false})));
- templeEmbers=eg;
- g.add(at(templeLight,0,3,2.6));
- g.add(at(glow('#ff9a5c',5,.45),0,3.1,.9));
- g.position.set(x,gy(x,z),z);g.rotation.y=.35;
- templeSite=found(g,6.8,{target:flame.getWorldPosition(new THREE.Vector3())})}
+{
+  const x=13,z=5,g=new THREE.Group(),stone=parts(),inlay=parts();
+  const basalt='#514047',ash='#887066',shadow='#2d242c',copper='#ca7438',gold='#ffba54';
+  const live='#ff8733',altarZ=1.58;
+  // Basamento anclado en la roca, escalinata y dos contrafuertes escalonados.
+  stone.box(shadow,0,-1.42,-.44,8,4.8,5.56);
+  stone.box(ash,0,.86,-.44,8.42,.25,5.84);
+  stone.box(basalt,0,1.05,-.44,8.18,.18,5.72);
+  stone.box(copper,0,.70,-.44,8.22,.08,5.7);
+  for(let j=0;j<16;j++){
+    const y=1.14-j*.35,depth=2.5+j*.27;
+    stone.box(j%2?basalt:'#69545a',0,y-2.45,depth,3.58,4.9,.29);
+    stone.box(ash,0,y-.042,depth+.138,3.58,.084,.048);
+    for(const s of [-1,1]){
+      stone.box(shadow,s*2.02,y-2.36,depth,.46,5.1,.27);
+      stone.box(copper,s*2.02,y+.22,depth,.45,.07,.265);
+    }
+  }
+  stone.box(basalt,0,-6.62,7.19,4.74,4.5,1.34);
+  stone.box(ash,0,-4.33,7.19,4.87,.16,1.4);
+  stone.box(shadow,0,2.76,-1.87,7.1,3.42,1.35);
+  stone.box('#170f1a',0,2.76,-1.14,2.84,3.25,.18);
+  for(const s of [-1,1]){
+    stone.box(copper,s*1.45,2.72,-1.03,.13,3.24,.18);
+    stone.box('#912d20',s*2.46,2.96,-1.08,1.09,2.56,.12);
+    inlay.box(live,s*2.46,2.89,-1,.37,.37,.04,Math.PI/4);
+    // Columnas de fuste troncocónico, collarines de cobre y capiteles.
+    for(const px of [1.78,3.43]){
+      const cx=s*px;
+      stone.box(shadow,cx,1.32,.39,.86,.36,.86);
+      stone.column(ash,cx,1.6,.39,.41,.52,.23);
+      stone.column('#9e8073',cx,2.74,.39,.26,.34,2.14,10);
+      for(const y of [1.83,3.67]){
+        stone.column(copper,cx,y,.39,.38,.38,.18,10);
+        inlay.column(live,cx,y,.39,.389,.389,.036,10);
+      }
+      stone.column(ash,cx,3.94,.39,.54,.32,.34);
+      stone.box(basalt,cx,4.14,.39,.95,.18,.94);
+    }
+    // Pilastras exteriores y líneas de brasa a los lados de la escalinata.
+    for(const px of [2.57,3.73]){
+      stone.box(basalt,s*px,-1.05,2.31,.51,3.44,.48);
+      stone.box(ash,s*px,.45,2.39,.64,.34,.52);
+      inlay.box(live,s*px,-.58,2.56,.07,1.54,.04);
+    }
+    stone.box('#3f3336',s*3.04,-1.75,1.36,2.03,2.72,2.08);
+  }
+
+  // Frontón y faldones de terracota escalonados, con nervios de cobre.
+  stone.box(shadow,0,4.35,-1.18,8.18,.36,4.39);
+  stone.box(copper,0,4.21,-1.18,8.28,.10,4.49);
+  stone.box(ash,0,4.61,-1.18,8.58,.2,4.78);
+  for(let i=-6;i<=6;i++)stone.box(gold,i*.59,4.4,1.027,.13,.13,.075,Math.PI/4);
+  stone.face('#612d2c',[-4.22,4.67,1.08],[4.22,4.67,1.08],[0,6.47,1.08]);
+  stone.face(basalt,[-4.22,4.67,-3.49],[4.22,4.67,-3.49],[0,6.47,-3.49]);
+  for(const s of [-1,1]){
+    for(let j=0;j<6;j++){
+      const u=(j+.5)/6;
+      stone.box(j%2?'#973e2f':'#ae5034',s*u*4.38,6.55-1.86*u,-1.19,.87,.18,4.92,-s*.33);
+    }
+    for(const pz of [-3.6,-2.04,-.48,1.25]){
+      stone.beam(copper,[0,6.66,pz],[s*4.46,4.76,pz],.15);
+    }
+    stone.beam(gold,[0,6.42,1.19],[s*4.14,4.65,1.19],.09);
+    stone.beam(copper,[s*4.31,4.72,1.25],[s*4.64,5.04,1.25],.14);
+  }
+  stone.box(copper,0,6.67,-1.15,.29,.23,5.41);
+  // Emblema de Meriwen: la llama dentro de un círculo.
+  stone.add(gold,new THREE.TorusGeometry(.61,.082,6,24).translate(0,5.39,1.32));
+  inlay.add('#ffcc63',new THREE.TorusGeometry(.51,.024,4,24).translate(0,5.39,1.36));
+  const seal=new THREE.Shape();
+  seal.moveTo(0,-.39);seal.quadraticCurveTo(-.47,-.32,-.26,.11);
+  seal.lineTo(-.14,-.04);seal.quadraticCurveTo(.06,.16,-.04,.42);
+  seal.quadraticCurveTo(.59,-.21,0,-.39);
+  inlay.add(live,new THREE.ShapeGeometry(seal,7).translate(0,5.39,1.37));
+
+  // Copa de basalto y aro incandescente en el borde.
+  for(const [px,pz,scale] of [[0,altarZ,1],[-3.27,1.89,.54],[3.27,1.89,.54]]){
+    const y=1.14;
+    stone.column(basalt,px,y+.12*scale,pz,.54*scale,.7*scale,.24*scale,12);
+    stone.column(copper,px,y+.47*scale,pz,.8*scale,.38*scale,.54*scale,12);
+    stone.column(shadow,px,y+.73*scale,pz,.85*scale,.83*scale,.13*scale,12);
+    inlay.column(live,px,y+.81*scale,pz,.83*scale,.83*scale,.062*scale,12);
+    if(px){
+      inlay.column('#ffbc51',px,1.94,pz,.018,.29,.74,6);
+      g.add(at(glow('#ff7024',2.1,.66),px,1.96,pz));
+    }
+  }
+  g.add(new THREE.Mesh(stone.build(),solid),new THREE.Mesh(inlay.build(),luminous));
+  flame=new THREE.Group();
+  const tongues=parts();
+  function tongue(color,x,z,h,r,lean){
+    const fire=new THREE.LatheGeometry([[.62,0],[1,.19],[.69,.49],[.32,.72],[0,1]]
+      .map(([width,y])=>new THREE.Vector2(r*width,y*h)),8);
+    const vertices=fire.attributes.position;
+    for(let i=0;i<vertices.count;i++){
+      const y=vertices.getY(i)/h;
+      vertices.setX(i,vertices.getX(i)+lean*(y*y-.4*Math.sin(y*Math.PI*2)));
+    }
+    tongues.add(color,fire.translate(x,-.95,z));
+  }
+  tongue('#ff691d',0,0,1.89,.49,-.22);
+  tongue('#ff9c25',.32,.06,1.35,.29,.18);
+  tongue('#ffb22c',-.37,.14,1.08,.27,-.13);
+  tongue('#fff5a1',0,.34,1.23,.35,.12);
+  flame.add(new THREE.Mesh(tongues.build(),luminous));
+  flame.position.set(0,2.84,altarZ);g.add(flame);
+  for(let i=0;i<60;i++){
+    emberPts[i*3]=(Math.random()-.5)*.8;
+    emberPts[i*3+1]=2+Math.random()*6;
+    emberPts[i*3+2]=altarZ+(Math.random()-.5)*.8;
+  }
+  const eg=new THREE.BufferGeometry();
+  eg.setAttribute('position',new THREE.BufferAttribute(emberPts,3));
+  g.add(new THREE.Points(eg,new THREE.PointsMaterial({map:glowTex,color:'#ffb27a',size:.34,transparent:true,opacity:.95,depthWrite:false})));
+  templeEmbers=eg;
+  g.add(at(templeLight,0,3.08,altarZ+.45),at(glow('#ff8235',5,.58),0,2.9,altarZ));
+  g.position.set(x,gy(x,z),z);g.rotation.y=.5;
+  templeSite=found(g,6.8,{target:flame.getWorldPosition(new THREE.Vector3())});
+}
 
 /* Faro de la Uña: torre torneada, linterna y haz giratorio */
 let beam;
@@ -1081,23 +1352,121 @@ let spiral;
  echoCity.visible=false;scene.add(echoCity);
  g.position.copy(bay);g.position.y=-20.5;found(g,8.64,{sink:[0,0,0,-20.5]})}
 
-/* Puerta de Sareth: columnas fusionadas + cristales instanciados */
-const crystals=[];let cryF=null;
-{const x=-6,z=50,g=new THREE.Group(),salt=M('#f6f3ea',{roughness:.3,emissive:'#cfe3ea',emissiveIntensity:.18});
- const cgs=[],cdat=[];
- [-3,3].forEach(dx=>{cgs.push(new THREE.CylinderGeometry(.75,.85,8.5,6).translate(dx,4.25,0));
-   for(let k=0;k<5;k++){const h=2+rnd()*4,a=rnd()*6.28,rz=(rnd()-.5)*.5,rx=(rnd()-.5)*.5;
-     cdat.push({dx,h,a,rz,rx})}
-   cgs.push(new THREE.ConeGeometry(.75,1.4,6).translate(dx,9.2,0))});
- g.add(new THREE.Mesh(mergeGeo(cgs),salt));
- const ci4=new THREE.Matrix4(),ciq=new THREE.Quaternion(),cip=new THREE.Vector3(),cis=new THREE.Vector3(),cie=new THREE.Euler();
- const sideI=new THREE.InstancedMesh(new THREE.CylinderGeometry(.3,.4,1,6),salt,cdat.length);
- cdat.forEach((c,i)=>{cip.set(c.dx+Math.cos(c.a)*.9,c.h*.5,Math.sin(c.a)*.9);ciq.setFromEuler(cie.set(c.rx,0,c.rz,'XYZ'));cis.set(1,c.h,1);ci4.compose(cip,ciq,cis);sideI.setMatrixAt(i,ci4)});
- sideI.instanceMatrix.needsUpdate=true;g.add(sideI);
- for(let k=0;k<7;k++){const rr=.35+rnd()*.35,cy=3+rnd()*6,cp=rnd()*6,px=(rnd()-.5)*4,pz=(rnd()-.5)*2;
-   crystals.push({rr,y:cy,p:cp,px,pz,ry:0})}
- cryF=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),salt,7);cryF.frustumCulled=false;g.add(cryF);
- g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
+/* Puerta de Sareth. Dos agujas de sal, con el sello del Olvido sobre el paso. */
+const sareth=new THREE.Group();
+let animateSareth;
+{
+  const puerta=PL.find(p=>p.id==='puerta'),recuerdo=new THREE.Group(),motas=[];
+  const piedra=parts(),sal=parts(),luz=parts(),joya=parts();
+  const marfil='#fbf5de',oro='#edbb68',bronce='#875634',azul='#164058',turquesa='#66edff';
+  const cristal=M('#ffffff',{vertexColors:true,side:THREE.DoubleSide,roughness:.24,metalness:.08});
+  // Las seis caras planas se abren en cortes triangulares hacia la punta.
+  function aguja(x,y,z,r,h,dx=0,dz=0){
+    const anillo=(t,radio)=>Array.from({length:6},(_,i)=>{
+      const a=(i+.5)*Math.PI/3;
+      return [x+dx*t+radio*Math.sin(a),y+h*t,z+dz*t+radio*Math.cos(a)];
+    });
+    const pie=anillo(0,r),hombro=anillo(.79,r*.85),cima=[x+dx,y+h,z+dz];
+    const sombra=['#5d9fb2','#a8cfcc','#57879e','#86becc','#b6d9da','#74aec0'];
+    const hielo=['#cff9fa','#fffbe5','#a5e2ed','#f8fff7','#e3f5ff','#bcf7ff'];
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6;
+      sal.face(sombra[i],pie[i],pie[j],hombro[j]);
+      sal.face(hielo[i],pie[i],hombro[j],hombro[i]);
+      sal.face(i%2?marfil:'#99deef',hombro[i],hombro[j],cima);
+    }
+  }
+  function aro(grupo,color,x,y,z,r,grosor,suelo=false){
+    const forma=new THREE.TorusGeometry(r,grosor,5,6).rotateZ(Math.PI/6);
+    if(suelo)forma.rotateX(Math.PI/2);
+    grupo.add(color,forma.translate(x,y,z));
+  }
+  // Umbral: peldaños y un sello de seis puntas a ras de la salina.
+  piedra.column('#839fa5',0,-.17,0,3.15,3.55,.65,6);
+  piedra.column(marfil,0,.21,0,2.93,3.12,.18,6);
+  piedra.column(azul,0,.31,0,1.66,1.72,.09,6);
+  aro(piedra,oro,0,.36,0,1.57,.06,true);
+  aro(luz,turquesa,0,.36,0,.97,.036,true);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    piedra.face(oro,[0,.36,0],[.25*Math.sin(a-.8),.36,.25*Math.cos(a-.8)],
+      [1.32*Math.sin(a),.36,1.32*Math.cos(a)],[.25*Math.sin(a+.8),.36,.25*Math.cos(a+.8)]);
+  }
+  for(const lado of [-1,1]){
+    const x=3.38*lado;
+    piedra.column('#708f9b',x,-.06,0,1.91,2.2,.64,6);
+    piedra.column(marfil,x,.39,0,1.67,1.88,.3,6);
+    piedra.column(azul,x,.76,0,1.36,1.54,.48,6);
+    piedra.column(oro,x,1,0,1.39,1.42,.12,6);
+    aguja(x,1,0,1.12,9.85);
+    // Racimos que crecen hacia el exterior, sin invadir el camino de Nimae.
+    for(let k=0;k<5;k++){
+      const a=(k-2)*.8+(rnd()-.5)*.26,h=2.3+rnd()*2.3+(k===2?1.5:0);
+      const r=.3+rnd()*.22,inclinacion=.58+rnd()*.86;
+      aguja(x+lado*Math.cos(a)*1.27,.28,Math.sin(a)*1.3,r,h,
+        lado*Math.cos(a)*inclinacion,Math.sin(a)*inclinacion);
+    }
+    piedra.add(azul,new THREE.CylinderGeometry(1.04,1.07,.55,6).rotateY(Math.PI/6).translate(x,8.53,0));
+    for(const y of [8.23,8.84])piedra.add(oro,new THREE.CylinderGeometry(1.14,1.14,.11,6).rotateY(Math.PI/6).translate(x,y,0));
+    for(const frente of [-1,1]){
+      // Engastes a ambos lados para que se lea el mismo símbolo al rodear la puerta.
+      const z=frente*.98;
+      const arriba=[x,8.59,z],abajo=[x,2.95,z],izq=[x-.5,6.34,z],der=[x+.5,6.34,z];
+      piedra.face(azul,arriba,izq,abajo,der);
+      for(const p of [izq,der]){
+        piedra.beam(oro,arriba,p,.074);
+        piedra.beam(oro,abajo,p,.074);
+      }
+      piedra.add(bronce,new THREE.OctahedronGeometry(.35).scale(1,2.35,.5).translate(x,6.34,z));
+      luz.add(turquesa,new THREE.OctahedronGeometry(.23).scale(1,2.48,.42).translate(x,6.34,z*1.13));
+      for(const y of [5.25,7.43,8.56])luz.box(marfil,x,y,z*1.03,.135,.135,.06,Math.PI/4);
+    }
+  }
+  // El recuerdo levita dentro de un hexágono fijo, el emblema de Sareth.
+  const altura=6.86;
+  aro(piedra,bronce,0,altura,0,1.73,.092);
+  aro(luz,'#ffe3a3',0,altura,0,1.81,.035);
+  aro(luz,'#acfbff',0,altura,0,1.52,.025);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    piedra.add(oro,new THREE.OctahedronGeometry(.21).scale(1,1.7,1).rotateZ(-a)
+      .translate(1.73*Math.sin(a),altura+1.73*Math.cos(a),0));
+  }
+  const caras=['#0a546d','#1cadcb','#94fcff','#3fa3ce','#065877','#95f7ff'];
+  const borde=i=>[.72*Math.sin(i*Math.PI/3),.17,.72*Math.cos(i*Math.PI/3)];
+  const corte=i=>[.44*Math.sin((i+.5)*Math.PI/3),-.57,.44*Math.cos((i+.5)*Math.PI/3)];
+  for(let i=0;i<6;i++){
+    joya.face(caras[i],borde(i),borde(i+1),corte(i));
+    joya.face(i%2?'#68e4ff':'#248caf',corte(i-1),borde(i),corte(i));
+    joya.face(caras[(i+4)%6],corte(i-1),corte(i),[0,-1.27,0]);
+    joya.face(caras[(i+2)%6],borde(i+1),borde(i),[0,1.18,0]);
+  }
+  recuerdo.add(new THREE.Mesh(joya.build(),cristal),glow('#46edff',3.6,.48));
+  recuerdo.position.y=altura;
+  sareth.add(new THREE.Mesh(piedra.build(),solid),new THREE.Mesh(sal.build(),cristal),
+    new THREE.Mesh(luz.build(),luminous),recuerdo);
+  // Pequeñas esquirlas de sal que ascienden hacia el recuerdo.
+  const polvo=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+    new THREE.MeshBasicMaterial({color:turquesa,toneMapped:false}),7);
+  for(let i=0;i<polvo.count;i++){
+    motas.push({r:.055+rnd()*.06,t:(i+rnd())/polvo.count,a:rnd()*6.28,x:(rnd()-.5)*3.4,z:(rnd()-.5)*1.6});
+  }
+  sareth.add(polvo);
+  const m=new THREE.Matrix4();
+  animateSareth=t=>{
+    recuerdo.position.y=altura+.12*Math.sin(t*1.3);
+    recuerdo.rotation.y=t*.55;
+    motas.forEach((p,i)=>{
+      const u=(p.t+t*.14)%1,r=p.r*Math.sin(Math.PI*u);
+      m.makeScale(r,r*2.4,r).setPosition((p.x+.24*Math.sin(p.a+u*5))*(1-u),.54+u*5.4,p.z*(1-u));
+      polvo.setMatrixAt(i,m);
+    });
+    polvo.instanceMatrix.needsUpdate=true;
+  };
+  animateSareth(0);
+  sareth.position.set(puerta.x,gy(puerta.x,puerta.z),puerta.z);
+  put(sareth,puerta.e);
+}
 
 /* Espejo Blanco y Ojo de Kor */
 {const m=new THREE.Mesh(new THREE.CircleGeometry(7,40),M('#eaf6f8',{roughness:.08,metalness:.3,emissive:'#9cc8d4',emissiveIntensity:.3,flatShading:false}));
@@ -1598,10 +1967,36 @@ let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if
 /* ---------- Cámara ---------- */
 let fl=null;
 const ease=k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
-function fly(x,y,z,dist,dur,az0){
+function fly(x,y,z,dist,dur,az0,elev){
   if(tr?.follow)tr.follow=false;
   const az=az0!==undefined?az0:Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
-  fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1:new THREE.Vector3(x,y,z),p1:new THREE.Vector3(x+Math.sin(az)*dist*.74,y+dist*.67,z+Math.cos(az)*dist*.74),dur:reduce?.01:(dur||1.7)};
+  const t1=new THREE.Vector3(x,y,z);
+  const reach=dist*(elev===undefined ? .74 : Math.cos(elev));
+  const rise=dist*(elev===undefined ? .67 : Math.sin(elev));
+  const p1=new THREE.Vector3(x+Math.sin(az)*reach,y+rise,z+Math.cos(az)*reach);
+  fl={t:0,p0:camera.position.clone(),t0:controls.target.clone(),t1,p1,dur:reduce?.01:(dur||1.7)};
+}
+function focusPlace(p,dist){
+  const y=gy(p.x,p.z);
+  if(p.id!=='puerta'||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
+  // Encuadrar las dos agujas en el espacio libre junto a la ficha.
+  const w=stage.clientWidth,h=stage.clientHeight,header=$('#top');
+  const right=isShort()||w>760?$('#panel').offsetLeft:w;
+  const bottom=isShort()?h:timeline.offsetTop;
+  let top=header.offsetTop+header.offsetHeight,left=0;
+  if(right-header.offsetLeft-header.offsetWidth>bottom-top){
+    left=header.offsetLeft+header.offsetWidth;
+    top=76; // Espacio para el nombre de la puerta sobre las dos puntas.
+  }
+  const az=.28,elev=.4;
+  const pixels=h/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
+  const size=Math.max(120,Math.min(right-left,bottom-top));
+  const distance=Math.max(20,14*pixels/size);
+  // Compensar en los ejes de la cámara el desplazamiento que ya aplica frameMap.
+  const offset=new THREE.Vector3((w-left-right)/2-camera.view.offsetX,
+    (top+bottom-h)/2+camera.view.offsetY,0).multiplyScalar(distance/pixels)
+    .applyEuler(new THREE.Euler(-elev,az,0,'YXZ'));
+  fly(p.x+offset.x,y+4.8+offset.y,p.z+offset.z,distance,1.7,az,elev);
 }
 controls.addEventListener('start',()=>{
   fl=null;
@@ -1642,7 +2037,7 @@ function openReg(id){
 function openPl(id){
   tour=-1;const p=PL.find(q=>q.id===id),r=REG.find(q=>q.id===p.r);sel(p.lb);
   pc.innerHTML=`<button class="back" data-reg="${r.id}">← ${r.n}</button><p class="kick">${dot(r.c)}${r.n}</p><h2>${p.n}</h2><p class="lg">${p.l}</p>${p.e.includes(era)?'':'<p class="note">En la era que estás viendo este lugar todavía no existe o ya desapareció.</p>'}`;
-  fly(p.x,gy(p.x,p.z)+2,p.z,36);showPanel();
+  showPanel();focusPlace(p,36);
 }
 function openCh(id){
   tour=-1;sel(null);const c=CH.find(q=>q.id===id),p=PL.find(q=>q.id===c.pl);
@@ -1653,7 +2048,7 @@ function stop(i){
   if(i<0||i>=STOPS.length)return;tour=i;if(era!==3||tr?.tide)setEra(3);
   const s=STOPS[i],r=REG.find(q=>q.id===s.r);sel(s.lb);
   pc.innerHTML=`<div class="seg" aria-hidden="true">${STOPS.map((_,k)=>`<i${k<=i?' class="d"':''}></i>`).join('')}</div><p class="kick">Ruta de Nimae · parada ${i+1} de ${STOPS.length}</p><h2>${s.n}</h2><p class="kick" style="margin-bottom:.8em!important">${dot(r.c)}${r.n}</p><p class="lg">${s.t}</p><div class="tn"><button class="btn" data-tour="${i-1}"${i?'':' disabled'}>Anterior</button>${i<STOPS.length-1?`<button class="btn pri" data-tour="${i+1}">Siguiente</button>`:'<button class="btn pri" data-end="1">Terminar el recorrido</button>'}</div><button class="back" data-go="home">Salir del recorrido</button>`;
-  nimGoal=stopIdx[i];fly(s.x,gy(s.x,s.z)+2,s.z,42);showPanel();
+  nimGoal=stopIdx[i];showPanel();focusPlace(s,42);
 }
 /* Acento de la ficha (color de la región), foco y anuncio para lectores de pantalla */
 let panelClick=false;
@@ -2021,26 +2416,28 @@ renderer.setAnimationLoop(()=>{
     }
   }
   const fw=era>=1&&landscape?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
-  templeLight.intensity=12+Math.random()*3;
+  templeLight.intensity=reduce?13.5:12+Math.random()*3;
   const tt=now*.001;
   for(let i=0;i<motes.length;i++){const u=motes[i];u.a+=dt*u.s;_im.makeTranslation(Math.cos(u.a)*u.r,u.y+Math.sin(tt*1.3+u.p)*.6,Math.sin(u.a)*u.r);moteMesh.setMatrixAt(i,_im)}
   moteMesh.instanceMatrix.needsUpdate=true;
-  for(let i=0;i<boats.length;i++){const b=boats[i];
-    _q2.setFromEuler(_e2.set(0,b.rot,Math.sin(tt*1.1+b.p)*.06,'XYZ'));
-    _is.set(1,1,1);_im.compose(_ip.set(b.x,Math.sin(tt*1.4+b.p)*.12,b.z),_q2,_is);
-    for(const m of boatI)m.setMatrixAt(i,_im)}
+  const ebb=ss(4.45,6.15,tide)*(1-ss(7.65,8.94,tide));
+  water.position.y=reduce?0:Math.sin(now*.0006)*.3-2.4*ebb;
+  // La flotación sigue tanto la marea normal como el retiro del mar de Ondria.
+  anchorage.position.y=water.position.y;
+  for(let i=0;i<boats.length;i++){
+    const b=boats[i],wave=reduce?0:Math.sin(tt*1.4+b.p);
+    _q2.setFromEuler(_e2.set(.042*wave,b.rot,reduce?0:Math.sin(tt*1.1+b.p)*.07,'YXZ'));
+    _im.compose(_ip.set(b.x,wave*.085,b.z),_q2,_is.setScalar(1));
+    for(const m of boatI)m.setMatrixAt(i,_im);
+  }
   for(const m of boatI)m.instanceMatrix.needsUpdate=true;
-  if(flame)flame.scale.set(1,1+Math.sin(tt*17)*.08+Math.random()*.08,1);
+  if(!reduce)flame.scale.set(1,1+Math.sin(tt*17)*.08+Math.random()*.08,1);
   for(let i=0;i<60;i++){emberPts[i*3+1]+=dt*(1.2+(i%5)*.3);emberPts[i*3]+=Math.sin(tt*2+i)*dt*.3;if(emberPts[i*3+1]>9){emberPts[i*3+1]=2.6;emberPts[i*3]=(Math.random()-.5)*.6}}
   templeEmbers.attributes.position.needsUpdate=true;
   if(!reduce)beam.rotation.y+=dt*.9;
   for(let i=0;i<chain.length;i++){const c=chain[i],s=1+.14*Math.sin(tt*2.2-c.u*9);_is.set(s,s,s);_im.compose(c.pos,c.quat,_is);chainMesh.setMatrixAt(i,_im)}
   chainMesh.instanceMatrix.needsUpdate=true;
-  for(let i=0;i<crystals.length;i++){const c=crystals[i];c.ry+=dt*.5;
-    _q2.setFromAxisAngle(YA,c.ry);_is.setScalar(c.rr);
-    _im.compose(_ip.set(c.px,c.y+Math.sin(tt+c.p)*.4,c.pz),_q2,_is);
-    cryF.setMatrixAt(i,_im)}
-  cryF.instanceMatrix.needsUpdate=true;
+  if(sareth.visible&&!reduce)animateSareth(tt);
   if(snd&&sndOn)mix(tt);
   // latido
   if(prevTide<13.3&&tide>=13.3)bt=0;
@@ -2105,8 +2502,6 @@ renderer.setAnimationLoop(()=>{
       const a=Math.random()*Math.PI*2,el=.32+Math.random()*.5;
       ssP.set(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el)).multiplyScalar(780);
       ssD.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).cross(ssP).normalize()}}
-  const ebb=ss(4.45,6.15,tide)*(1-ss(7.65,8.94,tide));
-  water.position.y=reduce?0:Math.sin(now*.0006)*.3-2.4*ebb;
   /* el agua se apaga en la era 0: antes de las lágrimas de Ondria no hay mar */
   const wl=.34+.66*uEra.value;
   water.material.color.setScalar(wl);
@@ -2136,6 +2531,8 @@ renderer.setAnimationLoop(()=>{
   if(tr?.follow&&!fl&&birth>=1.7&&birth<7.65)followFirst(birth);
   if(tr?.follow&&!fl&&tide>=.85&&tide<13.75)followTide(tide);
   controls.update();
+  // Al acercarnos, el marcador de Nimae deja ver las casas y el altar.
+  if(nimae.visible)nimae.scale.setScalar(THREE.MathUtils.clamp(camera.position.distanceTo(nimae.position)/96,.28,1));
   if(tide>=0)placeEclipse(tide);
   if(updateProbe)refreshProbe();
   renderer.render(scene,camera);
