@@ -326,7 +326,7 @@ const PL=[
  {id:'hendidura',n:'La Hendidura',r:'corona',x:16,z:-58,e:[1,2,3],l:'El canal que parte la cabeza de Kor es la herida del golpe de Thaal. Los marineros dicen que en las noches de invierno el agua del canal corre hacia arriba, como si la herida quisiera cerrarse.'},
  {id:'ojo',n:'El Ojo de Kor',r:'corona',x:-14,z:-61,e:[0,1,2,3],l:'Un lago redondo en lo alto de los acantilados, siempre quieto aunque arrecie la tormenta. Quien mira su fondo ve a Kor soñando, pero nadie recuerda después qué soñaba.'},
  {id:'observatorio',n:'El Observatorio de las Cadenas',r:'corona',x:-25,z:-55,e:[2,3],lift:11,l:'Una torre de piedra donde los antiguos contaban los eslabones de espuma que atan a Thaal. Según sus registros, cada invierno hay un eslabón menos.'},
- {id:'arbol',n:'El Árbol Primero',r:'bosque',x:-74,z:-30,e:[1,2,3],lift:18,l:'Nació de la primera lágrima de Ondria y recuerda el instante exacto de la Hendidura. Los Oyentes saben que en ese recuerdo hay una segunda figura junto a Thaal, pero nunca dijeron quién era.'},
+ {id:'arbol',n:'El Árbol Primero',r:'bosque',x:-74,z:-30,e:[1,2,3],lift:20,l:'Nació de la primera lágrima de Ondria y recuerda el instante exacto de la Hendidura. Los Oyentes saben que en ese recuerdo hay una segunda figura junto a Thaal, pero nunca dijeron quién era.'},
  {id:'claro',n:'El Claro del Eco',r:'bosque',x:-50,z:-24,e:[1,2,3],l:'Lo que se dice en voz alta en este claro se repite durante cien años. Por eso los Oyentes solo entran en silencio, y los enamorados van a jurarse amor.'},
  {id:'cumbre',n:'La Cumbre del Latido',r:'corazon',x:0,z:-7,e:[0,1,2,3],lift:5,l:'En el cráter, la lava sube y baja con el ritmo del corazón del titán. Hace trescientos años latía doce veces por día; hoy late nueve.'},
  {id:'templo',n:'El Templo de la Brasa',r:'corazon',x:13,z:5,e:[2,3],lift:6,l:'Excavado en la ladera, guarda la llama que Meriwen encendió con la primera chispa. Si alguna vez se apaga, los Custodios no saben si podrán volver a encenderla.'},
@@ -861,8 +861,7 @@ const M=(c,o={})=>{const k=c+JSON.stringify(o,Object.keys(o).sort());let m=MC.ge
 const at=(m,x,y,z)=>{m.position.set(x,y,z);return m};
 const objs=[];
 const put=(g,eras,extra={})=>{scene.add(g);objs.push({g,eras,s:1,...extra});return g};
-/* Fusiona geometrías en una sola. Clave para el Árbol Primero: 15 tubos y 34
-   icosaedros se dibujaban como 49 mallas sueltas. toNonIndexed permite mezclar
+/* Fusiona geometrías en una sola. toNonIndexed permite mezclar
    primitivas indexadas (cilindro, tubo) con no indexadas (icosaedro). */
 function mergeGeo(list){
   const gs=list.map(g=>g.index?g.toNonIndexed():g);
@@ -879,42 +878,6 @@ function mergeGeo(list){
   return out;
 }
 let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-
-/* Bosque */
-const treeGeo=new THREE.ConeGeometry(.9,3.2,5);treeGeo.translate(0,1.6,0);
-const trees=[];
-for(let k=0;k<4000&&trees.length<800;k++){
-  const x=-100+rnd()*76,z=-46+rnd()*34;
-  if(Math.hypot(x+74,z+30)<6||Math.hypot(x+50,z+24)<5)continue;
-  const [h,r]=land(x,z,false);if(r==='bosque'&&h>1.3)trees.push([x,h,z,.7+rnd()*.8]);
-}
-const fmat=new THREE.MeshStandardMaterial({color:'#ffffff',flatShading:true,roughness:.9,transparent:true});
-const forest=new THREE.InstancedMesh(treeGeo,fmat,trees.length);
-{const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),pv=new THREE.Vector3();
- trees.forEach((t,i)=>{pv.set(t[0],t[1]-.2,t[2]);sc.set(t[3],t[3]*(.8+rnd()*.6),t[3]);m4.compose(pv,q,sc);forest.setMatrixAt(i,m4);forest.setColorAt(i,tmp.set(rnd()<.25?'#a9bfb6':'#335f3c'))})}
-if(QL)forest.count=400;
-scene.add(forest);
-
-/* Árbol Primero: tronco retorcido, raíces, copa luminosa y motas de recuerdo */
-const motes=[];let moteMesh;
-{const x=-74,z=-30,g=new THREE.Group(),bark=M('#d9e2de',{roughness:.6}),leaf=M('#9cc2b3',{emissive:'#2a6a5a',emissiveIntensity:.8});
- const tube=(pts,r)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),24,r,6);
- const bgs=[],lgs=[];
- bgs.push(new THREE.CylinderGeometry(1.1,2.1,3,7).translate(0,1,0));
- bgs.push(tube([[0,0,0],[.7,3,.3],[-.5,6,-.3],[.4,9,.4],[0,11,0]],1));
- bgs.push(tube([[0,2,0],[-.6,5,.5],[.5,8,-.4],[-.2,10.5,.2]],.7));
- for(let i=0;i<7;i++){const a=i/7*Math.PI*2+.3;bgs.push(tube([[0,1.6,0],[Math.cos(a)*2.2,.7,Math.sin(a)*2.2],[Math.cos(a)*4.4,-.4,Math.sin(a)*4.4]],.35))}
- for(let i=0;i<5;i++){const a=i/5*Math.PI*2,ex=Math.cos(a)*5,ez=Math.sin(a)*5;bgs.push(tube([[0,8,0],[ex*.45,10,ez*.45],[ex,11.4,ez]],.32));
-   for(let k=0;k<5;k++){const rr=1.3+rnd()*1.2,px=ex+(rnd()-.5)*3,py=11.8+rnd()*2.2,pz=ez+(rnd()-.5)*3;
-     lgs.push(new THREE.IcosahedronGeometry(rr,0).translate(px,py,pz))}}
- for(let k=0;k<9;k++){const rr=1.9+rnd()*1.3,px=(rnd()-.5)*4.5,py=13+rnd()*2.6,pz=(rnd()-.5)*4.5;
-   lgs.push(new THREE.IcosahedronGeometry(rr,0).translate(px,py,pz))}
- g.add(new THREE.Mesh(mergeGeo(bgs),bark),new THREE.Mesh(mergeGeo(lgs),leaf));
- const mg=new THREE.SphereGeometry(.17,6,4),mm=new THREE.MeshBasicMaterial({color:'#e6fff6'});
- moteMesh=new THREE.InstancedMesh(mg,mm,30);moteMesh.frustumCulled=false;g.add(moteMesh);
- for(let k=0;k<30;k++)motes.push({a:rnd()*6.28,r:3+rnd()*6.5,y:2+rnd()*14,s:.15+rnd()*.45,p:rnd()*6});
- g.add(at(new THREE.PointLight('#bff5e6',14,32,1.2),0,12,0));
- g.position.set(x,gy(x,z),z);put(g,[1,2,3])}
 
 /* Piezas de maquetas. Los colores van en los vértices para poder unir
    madera, piedra y metal sin una llamada de dibujo por cada detalle. */
@@ -957,6 +920,236 @@ function parts(){
   }
   return {add,box,column,beam,face,build};
 }
+
+/* Bosque de los Susurros. El viento sólo desplaza las copas, con una
+   fase distinta por árbol y el mismo reloj que la superficie del agua. */
+const forest=new THREE.Group();
+const fmat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.88,transparent:true});
+fmat.onBeforeCompile=sh=>{
+  sh.uniforms.uTime=uTime;
+  sh.vertexShader='uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float phase=dot(instanceMatrix[3].xz,vec2(.43,.26));
+    transformed.x+=.032*pow(max(0.,position.y-1.),1.5)*sin(uTime*1.14+phase);
+  `);
+};
+{
+  const silver='#cfdfdb';
+  function pine(){
+    const p=parts();
+    p.column(silver,0,.61,0,.095,.21,2.42,5);
+    // Tres pisos de ramas. El borde quebrado proyecta una silueta irregular.
+    for(let j=0;j<3;j++){
+      const r=1.17-j*.23,y=.96+j*.88,n=QL?8:10;
+      const edge=i=>{
+        const a=i*2*Math.PI/n+j*.77,w=r*(i%2?.71:1);
+        return [Math.cos(a)*w,y+(i%2?.25:0),Math.sin(a)*w];
+      };
+      for(let i=0;i<n;i++){
+        const c=['#236659','#40875e','#7ebc70'][j];
+        p.face(i%2?c:C(c).multiplyScalar(.74),edge(i+1),edge(i),[.07*j,y+1.88,0]);
+        p.face('#144838',edge(i),edge(i+1),[0,y+.06,0]);
+      }
+    }
+    return p.build();
+  }
+  function birch(){
+    const p=parts();
+    p.column(silver,0,1.07,0,.109,.24,3.38,5);
+    for(const s of [-1,1]){
+      p.beam(silver,[0,1.43,0],[s*.81,2.46,s*.24],.155);
+      p.add(s<0?'#418963':'#569d74',new THREE.IcosahedronGeometry(.94)
+        .scale(1,.86,1.08).translate(s*.74,2.72,s*.24));
+    }
+    p.add('#8bbf75',new THREE.IcosahedronGeometry(1.22).scale(1,.98,1.08).translate(.08,3.65,0));
+    return p.build();
+  }
+  function floor(){
+    const p=parts();
+    p.add('#576b6a',new THREE.IcosahedronGeometry(.54).scale(1.32,.82,1));
+    p.add('#749551',new THREE.IcosahedronGeometry(.44).scale(1.36,.47,1.12).translate(-.04,.25,0));
+    for(let i=0;i<7;i++){
+      const a=i*2.4,x=Math.cos(a),z=Math.sin(a),y=.5+hash(i,23)*.52;
+      const root=[.45,-.11,0],tip=[.45+x*.81,y,z*.81];
+      const mid=[.45+x*.4,y*.92,z*.4];
+      for(const s of [-1,1]){
+        const side=[mid[0]+z*.14*s,y*.64,mid[2]-x*.14*s];
+        if(s<0)p.face('#85c959',mid,root,side,tip);
+        else p.face('#509958',mid,tip,side,root);
+      }
+    }
+    return p.build();
+  }
+  const candidates=[],stems=[],pines=[],birches=[],rocks=[];
+  for(let k=0;k<4000&&candidates.length<800;k++){
+    const x=-100+rnd()*76,z=-46+rnd()*34;
+    if(Math.hypot(x+74,z+30)<6||Math.hypot(x+50,z+24)<5)continue;
+    const [h,r]=land(x,z,false);
+    if(r==='bosque'&&h>1.3)candidates.push([x,z,.7+rnd()*.8]);
+  }
+  // La misma siembra en ambos modos conserva el paisaje y las aldeas.
+  for(const [x,z,size] of candidates){
+    const height=.84+rnd()*.46,tint=rnd(),y=groundAt(x,z);
+    if(y<2||Math.hypot(x+48,z+22)<3.75)continue;
+    // No plantar en los cortes verticales de roca de la costa.
+    if(Math.min(groundAt(x+.72,z),groundAt(x-.72,z),groundAt(x,z+.72),groundAt(x,z-.72))<y-1)continue;
+    const broad=hash(x,z)<.37;
+    const width=(.65+size*.32)*(broad?1.21:1);
+    const radius=width*(QL ? .99 : .82);
+    if(stems.some(t=>(x-t.x)**2+(z-t.z)**2<(radius+t.radius)**2)){
+      if(tint<(QL?.21:.48))rocks.push({x,y,z,width:size,height:size,tint});
+      continue;
+    }
+    // Bajo la copa del Árbol Primero sólo alcanzan a crecer árboles jóvenes.
+    const growth=.41+.59*ss(6,12,Math.hypot(x+74,z+30));
+    const t={x,y,z,radius,width:width*Math.sqrt(growth),height:height*size*growth,tint};
+    stems.push(t);
+    (broad?birches:pines).push(t);
+    // Sombra de contacto en la propia malla del terreno fragmentado.
+    const gx=Math.round((x+120)/stp),gz=Math.round((z+120)/stp);
+    for(let b=gz-1;b<=gz+1;b++)for(let a=gx-1;a<=gx+1;a++){
+      const k=b*gN+a,d=Math.hypot(pos.getX(k)-x-.24,pos.getZ(k)-z+.13);
+      const shade=.36+.64*ss(0,1.85*width,d);
+      for(let j=0;j<3;j++)colors[k*3+j]*=shade;
+    }
+  }
+  function plant(shape,spots){
+    const mesh=new THREE.InstancedMesh(shape,fmat,spots.length),dummy=new THREE.Object3D();
+    spots.forEach(({x,y,z,width,height,tint},i)=>{
+      dummy.position.set(x,y-.08,z);
+      dummy.rotation.y=hash(z,x)*Math.PI*2;
+      dummy.scale.set(width,height,width);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i,dummy.matrix);
+      mesh.setColorAt(i,C(tint<.3?'#abefef':tint<.68?'#e0ffe2':'#fff7bc').multiplyScalar(.76+.54*hash(x,3)));
+    });
+    forest.add(mesh);
+  }
+  plant(pine(),pines);
+  plant(birch(),birches);
+  plant(floor(),rocks);
+  scene.add(forest);
+}
+
+/* Árbol Primero. Las raíces y las ramas se afinan hacia su extremo.
+   Las hojas que cuelgan de las ramas guardan las lágrimas de Ondria. */
+const firstTree=new THREE.Group();
+{
+  const {x,z,e}=PL.find(p=>p.id==='arbol'),base=groundAt(x,z);
+  const trunk=parts(),leaves=parts(),dew=parts();
+  const polar=(a,r,h)=>[Math.cos(a)*r,h,Math.sin(a)*r];
+  function limb(color,points,start,end,steps=10){
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    const sides=start>1?10:5;
+    const tube=new THREE.TubeGeometry(path,steps,1,sides),p=tube.attributes.position;
+    const v=new THREE.Vector3();
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,center=path.getPointAt(u);
+      for(let j=0;j<=sides;j++){
+        const k=i*(sides+1)+j;
+        v.fromBufferAttribute(p,k).sub(center).multiplyScalar(THREE.MathUtils.lerp(start,end,u)).add(center);
+        p.setXYZ(k,v.x,v.y,v.z);
+      }
+    }
+    trunk.add(color,tube);
+  }
+  limb('#cadbd4',[[0,-.7,0],[.41,2,.24],[-.53,5.3,-.2],[.22,8,.2],[0,13,0]],1.68,.56,22);
+  for(let i=0;i<9;i++){
+    const a=i*Math.PI*2/9,r=4.4+hash(i,3)*1.6;
+    const root=(d,h)=>{
+      const [dx,,dz]=polar(a+.12*Math.sin(d),d,0);
+      return [dx,groundAt(x+dx,z+dz)-base+h,dz];
+    };
+    limb(i%2?'#a0bbb6':'#e4ebe0',[root(r,-.18),root(r*.68,.24),root(2.1,.64),
+      polar(a+.38,1.1,2.4),polar(a+1,.71,4.6)],.075,.69);
+    const reach=5.4+hash(i,4)*1.74,h=9.5+hash(i,8)*2.7;
+    const fork=polar(a,reach*.57,h-1.5);
+    limb('#d6e6da',[[-.34,5.2,0],polar(a+.26,1.75,h-2.75),fork,
+      polar(a-.08,reach,h)],.76,.16,12);
+    limb('#aecac8',[fork,polar(a+.16,reach*.72,h),polar(a+.3,reach*.86,h+1.6)],.32,.08,7);
+  }
+  // Vetas en espiral que continúan desde la corteza hasta las horquillas.
+  for(let i=0;i<5;i++){
+    const a=i*2*Math.PI/5;
+    limb(i%2?'#dfece1':'#a9c9c4',[polar(a,1.86,.08),polar(a+.7,1.37,2.8),
+      polar(a+1.7,1.28,5.6),polar(a+2.4,1.18,7.8),polar(a+2.8,2.4,9.7)],.39,.08,18);
+  }
+  // Dos alturas de follaje y una corona de brotes de plata.
+  for(let i=0;i<34;i++){
+    const a=i*2.4,outer=i<17,level=outer?0:i<28?1:2;
+    const w=1.75+rnd()*.97,r=[5.96,3.86,1.47][level]+rnd()*.76;
+    const h=11+level*1.92+rnd()*1.7,rot=rnd()*Math.PI;
+    const [cx,,cz]=polar(a,r,h);
+    const color=['#30977f','#6bc7a3','#a3e7bd'][level];
+    leaves.add(color,new THREE.IcosahedronGeometry(w,0).scale(1.17,.66,1.08)
+      .rotateY(rot).translate(cx,h,cz));
+    for(let j=0;j<4;j++){
+      const b=rot+j*1.57;
+      leaves.add(j%2?['#72c997','#98e4ab','#d6f6c8'][level]:color,
+        new THREE.IcosahedronGeometry(w*.59).scale(1.31,.77,1).rotateY(b)
+          .translate(cx+Math.cos(b)*w*.74,h+w*.39,cz+Math.sin(b)*w*.7));
+    }
+    if(!outer)continue;
+    // Racimos de hojas y gotas, de longitudes diferentes en cada rama.
+    for(let j=-1;j<=1;j++){
+      const b=a+j*.16,length=2.4+hash(i,j+10)*4.8;
+      const strand=u=>polar(b+.035*Math.sin(u*4+i),r+.85+.67*Math.sin(u*2.8),h-u*length);
+      const count=Math.ceil(length*(QL?1.1:1.64));
+      for(let k=0;k<count;k++){
+        const p=strand(k/count),q=strand((k+1)/count);
+        leaves.beam('#529c75',p,q,.052);
+        const s=k%2?1:-1;
+        leaves.add(k%3?'#8fdba2':'#ddf5b1',new THREE.OctahedronGeometry(.17)
+          .scale(.8,2.5,.45).rotateZ(s*.56).rotateY(-b)
+          .translate(q[0]+s*.17*Math.cos(b),q[1]+.08,q[2]+s*.17*Math.sin(b)));
+      }
+      dew.add(j===0?'#fff2b0':'#94ffeb',new THREE.OctahedronGeometry(.115)
+        .scale(1,2.17,1).translate(...strand(1)));
+    }
+  }
+  const leafMat=M('#ffffff',{vertexColors:true,emissive:'#306e5c',emissiveIntensity:.29});
+  firstTree.add(new THREE.Mesh(trunk.build(),solid),new THREE.Mesh(leaves.build(),leafMat),
+    new THREE.Mesh(dew.build(),luminous),at(new THREE.PointLight('#bff5e6',14,32,1.2),0,9,0));
+  firstTree.position.set(x,base,z);
+  put(firstTree,e);
+}
+
+/* Luciérnagas entre los troncos y motas de recuerdo alrededor del Árbol Primero. */
+const motes=[],fireflyGeo=new THREE.BufferGeometry();
+const fireflyMat=new THREE.PointsMaterial({
+  vertexColors:true,map:glowTex,size:1.33,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false
+});
+{
+  for(let k=0;k<30;k++){
+    const a=rnd()*6.28,r=3+rnd()*6.5;
+    motes.push([Math.cos(a)*r,2+rnd()*14,Math.sin(a)*r,.15+rnd()*.45,rnd()*6]);
+  }
+  for(let i=0;i<(QL?70:155);i++){
+    const x=-98+hash(i,211)*69,z=-43+hash(i,212)*28,y=groundAt(x,z);
+    if(y<2.5)continue;
+    motes.push([x-firstTree.position.x,y-firstTree.position.y+.68+hash(i,213)*3.4,
+      z-firstTree.position.z,.55+hash(i,214)*.41,i]);
+  }
+  const count=motes.length;
+  fireflyGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(count*3),3));
+  fireflyGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(count*3),3));
+  // Se desvanecen con el bosque sin comprimirse en el origen al crecer el árbol.
+  const points=new THREE.Points(fireflyGeo,fireflyMat);
+  points.position.copy(firstTree.position);
+  forest.add(points);
+}
+function whisper(t){
+  const {position,color}=fireflyGeo.attributes;
+  motes.forEach(([x,y,z,s,p],i)=>{
+    const a=t*s+p,b=.17+Math.pow(.5+.5*Math.sin(a*2.64),3)*1.85;
+    position.setXYZ(i,x+Math.sin(a)*.93,y+.51*Math.sin(a*1.6),z+Math.cos(a)*.93);
+    color.setXYZ(i,i<30?b*.47:b,b,i<30?b:b*.25);
+  });
+  position.needsUpdate=color.needsUpdate=true;
+}
+whisper(0);
+fireflyGeo.computeBoundingSphere();
+fireflyGeo.boundingSphere.radius+=3;
 
 /* Aldeas: el eje +Z señala la puerta. El zócalo se entierra en la ladera.
    Un mismo modelo sirve para todas las casas, con tejados teñidos por aldea. */
@@ -1962,6 +2155,7 @@ const mk=(txt,kind,p,eras,fn)=>{const b=document.createElement('button');b.class
 REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>openReg(r.id))});
 mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
 PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
+const forestLabel=REG.find(r=>r.id==='bosque').lb;
 let selLb=null;const sel=o=>{if(selLb)selLb.el.classList.remove('on');selLb=o;if(o)o.el.classList.add('on')};
 
 /* ---------- Cámara ---------- */
@@ -1978,25 +2172,31 @@ function fly(x,y,z,dist,dur,az0,elev){
 }
 function focusPlace(p,dist){
   const y=gy(p.x,p.z);
-  if(p.id!=='puerta'||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
-  // Encuadrar las dos agujas en el espacio libre junto a la ficha.
+  const view={
+    puerta:{height:4.8,span:14,az:.28,elev:.4},
+    arbol:{height:8.4,span:25,az:.17,elev:.37},
+    claro:{height:1.6,span:17,az:.49,elev:.52}
+  }[p.id];
+  if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
+  fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,p.id==='arbol'?36:0);
+}
+// Elegir el hueco junto a la cabecera o debajo de ella según la forma del modelo.
+function fitLandmark(x,y,z,az,elev,width,height,labelSpace=0){
   const w=stage.clientWidth,h=stage.clientHeight,header=$('#top');
   const right=isShort()||w>760?$('#panel').offsetLeft:w;
   const bottom=isShort()?h:timeline.offsetTop;
-  let top=header.offsetTop+header.offsetHeight,left=0;
-  if(right-header.offsetLeft-header.offsetWidth>bottom-top){
+  let top=header.offsetTop+header.offsetHeight+labelSpace,left=0;
+  if((right-header.offsetLeft-header.offsetWidth)/width>(bottom-top)/height){
     left=header.offsetLeft+header.offsetWidth;
-    top=76; // Espacio para el nombre de la puerta sobre las dos puntas.
+    top=76; // Espacio para el nombre del lugar.
   }
-  const az=.28,elev=.4;
   const pixels=h/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
-  const size=Math.max(120,Math.min(right-left,bottom-top));
-  const distance=Math.max(20,14*pixels/size);
+  const distance=Math.max(20,width*pixels/Math.max(120,right-left),height*pixels/Math.max(120,bottom-top));
   // Compensar en los ejes de la cámara el desplazamiento que ya aplica frameMap.
   const offset=new THREE.Vector3((w-left-right)/2-camera.view.offsetX,
     (top+bottom-h)/2+camera.view.offsetY,0).multiplyScalar(distance/pixels)
     .applyEuler(new THREE.Euler(-elev,az,0,'YXZ'));
-  fly(p.x+offset.x,y+4.8+offset.y,p.z+offset.z,distance,1.7,az,elev);
+  fly(x+offset.x,y+offset.y,z+offset.z,distance,1.7,az,elev);
 }
 controls.addEventListener('start',()=>{
   fl=null;
@@ -2032,7 +2232,9 @@ function openEra(){
 function openReg(id){
   tour=-1;sel(null);const r=REG.find(q=>q.id===id);
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
-  fly(r.x,id==='corazon'?6:1,r.z,id==='mar'?150:id==='corazon'?90:80);showPanel();
+  showPanel();
+  if(id==='bosque'&&era>0)fitLandmark(-62,8,-29,.1,.6,75,37,22);
+  else fly(r.x,id==='corazon'?6:1,r.z,id==='mar'?150:id==='corazon'?90:80);
 }
 function openPl(id){
   tour=-1;const p=PL.find(q=>q.id===id),r=REG.find(q=>q.id===p.r);sel(p.lb);
@@ -2415,11 +2617,13 @@ renderer.setAnimationLoop(()=>{
       else o.g.position.y+=((tide>=0?0:o.sink[era])-o.g.position.y)*Math.min(1,dt*(reduce?60:tide>=0?5:1.5));
     }
   }
-  const fw=era>=1&&landscape?1:0;fmat.opacity+=(fw-fmat.opacity)*Math.min(1,dt*3);forest.visible=fmat.opacity>.02;
+  const fw=era>=1&&landscape?1:0;
+  fmat.opacity+=(fw-fmat.opacity)*(reduce?1:Math.min(1,dt*3));
+  forest.visible=fmat.opacity>.02;
+  fireflyMat.opacity=fmat.opacity;
   templeLight.intensity=reduce?13.5:12+Math.random()*3;
   const tt=now*.001;
-  for(let i=0;i<motes.length;i++){const u=motes[i];u.a+=dt*u.s;_im.makeTranslation(Math.cos(u.a)*u.r,u.y+Math.sin(tt*1.3+u.p)*.6,Math.sin(u.a)*u.r);moteMesh.setMatrixAt(i,_im)}
-  moteMesh.instanceMatrix.needsUpdate=true;
+  if(forest.visible&&!reduce)whisper(tt);
   const ebb=ss(4.45,6.15,tide)*(1-ss(7.65,8.94,tide));
   water.position.y=reduce?0:Math.sin(now*.0006)*.3-2.4*ebb;
   // La flotación sigue tanto la marea normal como el retiro del mar de Ondria.
@@ -2538,7 +2742,9 @@ renderer.setAnimationLoop(()=>{
   renderer.render(scene,camera);
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
+  const nearForest=controls.target.distanceToSquared(forestLabel.pos)<24*24&&camera.position.distanceTo(forestLabel.pos)<205;
   for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
+    if(nearForest&&l===forestLabel)vis=false;
     if(l.kind==='pl'&&d>150&&l!==selLb)vis=false;if(l.kind==='reg'&&d<48)vis=false;
     if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else{l.x=(v.x+1)/2*w;l.y=(1-v.y)/2*h;l.el.style.transform=`translate(${l.x}px,${l.y}px) translate(-50%,-100%)`;cand.push(l)}}
     l.el.style.display=vis?'block':'none'}
@@ -2547,7 +2753,11 @@ renderer.setAnimationLoop(()=>{
   for(const l of cand){
     if(!l.w){l.w=l.el.offsetWidth;l.h=l.el.offsetHeight}
     const x0=l.x-l.w/2,y0=l.y-l.h,cy=l.y-l.h/2;let ok=true;
-    for(const o of obs)if(l.x>o.left&&l.x<o.right&&cy>o.top&&cy<o.bottom){ok=false;break}
+    // Al encuadrar el bosque, evitar nombres cortados en los bordes de la ficha.
+    if(nearForest){
+      ok=x0>=0&&x0+l.w<=w&&y0>=0&&l.y<=h&&
+        !obs.some(o=>x0<o.right&&x0+l.w>o.left&&y0<o.bottom&&l.y>o.top);
+    }else for(const o of obs)if(l.x>o.left&&l.x<o.right&&cy>o.top&&cy<o.bottom){ok=false;break}
     if(ok)for(const p of placed)if(x0<p[2]&&x0+l.w>p[0]&&y0<p[3]&&y0+l.h>p[1]){ok=false;break}
     if(ok)placed.push([x0,y0,x0+l.w,y0+l.h]);
     l.el.classList.toggle('cl',!ok&&l!==selLb)}
