@@ -69,7 +69,12 @@ p{text-wrap:pretty}
   <h1>Vael'mar</h1>
   <p>El archipiélago del titán caído</p>
   <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><button class="btn" id="bt-snd" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="snd-t">Sonido</span></button></div>
-  <details class="help"><summary>Cómo se usa</summary><p>Arrastra para girar, usa la rueda o pellizca para acercarte, y toca un nombre o una isla. Con sonido: mar, viento, truenos y el latido, que suena más fuerte cerca del volcán.</p><p>Teclado: <kbd>1</kbd> a <kbd>4</kbd> cambian de era, <kbd>←</kbd> y <kbd>→</kbd> recorren la ruta, <kbd>Esc</kbd> vuelve al inicio.</p><p>Prototipo: el relieve se genera por código.</p></details>
+  <label id="music" hidden title="La memoria del mar">
+    <span aria-hidden="true">♫</span> Música
+    <input id="music-level" type="range" min="0" max="100" value="50">
+    <span id="music-status" role="status"></span>
+  </label>
+  <details class="help"><summary>Cómo se usa</summary><p>Arrastra para girar, usa la rueda o pellizca para acercarte, y toca un nombre o una isla. Activa <b>Sonido</b> para escuchar el entorno y «La memoria del mar». Baja <b>Música</b> a cero para oír solo los efectos y el latido de Kor.</p><p>Teclado: <kbd>1</kbd> a <kbd>4</kbd> cambian de era, <kbd>←</kbd> y <kbd>→</kbd> recorren la ruta, <kbd>Esc</kbd> vuelve al inicio.</p><p>Prototipo: el relieve se genera por código.</p></details>
 </header>
 
 <style>
@@ -159,6 +164,12 @@ body:not(.ready) .box{opacity:0;transform:translateY(10px)}
 [aria-pressed=true] .eq i{background:var(--ember);opacity:1;animation:eq 1s ease-in-out infinite}
 [aria-pressed=true] .eq i:nth-child(2){animation-delay:-.4s}
 [aria-pressed=true] .eq i:nth-child(3){animation-delay:-.75s}
+#music:not([hidden]){float:right;display:flex;align-items:center;gap:6px;min-height:32px;margin-top:10px;font-size:14px;color:var(--mut)}
+#music span[aria-hidden]{color:var(--ember);font-size:16px}
+#music-level{margin:0;width:clamp(80px,26vw,124px);height:28px;accent-color:var(--ember);cursor:pointer}
+#music-level:focus-visible{outline:2px solid var(--ember);outline-offset:2px;border-radius:5px}
+#music-status{font-size:12px}
+#music-status:empty{display:none}
 .help{margin-top:10px;color:var(--mut)}
 .help summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-size:14px;border-radius:6px}
 .help summary::-webkit-details-marker{display:none}
@@ -206,7 +217,8 @@ body:not(.ready) .box{opacity:0;transform:translateY(10px)}
   .acts{gap:6px}
   .btn{padding:0 10px;font-size:14px}
   .eq{margin-right:6px}
-  .help{margin-top:2px}
+  .help,#music:not([hidden]){margin-top:2px}
+  #music:not([hidden]){min-height:28px}
   .help summary{min-height:28px}
 }
 
@@ -223,11 +235,21 @@ body:not(.ready) .box{opacity:0;transform:translateY(10px)}
   #top>p{display:none}
   /* la ayuda sigue disponible: es la única explicación de los gestos */
   #top .help{margin:0}
+  #top #music:not([hidden]){margin:0;min-height:28px;font-size:12px}
+  #music-level{width:clamp(72px,13vw,124px)}
   #top .help summary{min-height:26px;font-size:12px}
   .help p:nth-of-type(2){display:none}
   .acts{margin:0;gap:6px}
   .btn{min-height:30px;padding:0 9px;font-size:12px}
   .eq{margin-right:5px}
+  @media (max-width:650px){
+    #top{gap:6px;padding-inline:6px}
+    #top h1{font-size:16px}
+    .acts{gap:4px}
+    .acts .btn{padding-inline:5px}
+    .eq,#music span[aria-hidden]{display:none}
+    #music-level{width:64px}
+  }
   #eras{left:8px;right:8px;top:auto;bottom:8px;max-width:none;padding:5px 6px}
   .eb{gap:4px}
   .eb button{min-height:28px;padding:3px 6px}
@@ -1659,7 +1681,13 @@ if(shortMQ.addEventListener)shortMQ.addEventListener('change',onShortChange);els
 if(isShort())setPanelCollapsed(true);
 $('#bt-tour').addEventListener('click',()=>stop(0));
 $('#bt-home').addEventListener('click',()=>{home();nimGoal=null;fly(0,0,4,ovD())});
-addEventListener('keydown',e=>{if(e.key==='Escape'){home();nimGoal=null}else if(tour>=0&&e.key==='ArrowRight')stop(tour+1);else if(tour>=0&&e.key==='ArrowLeft')stop(tour-1);else if(/^[1-4]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)setEra(+e.key-1,true)});
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){home();nimGoal=null}
+  else if(e.target===musicLevel&&e.key.startsWith('Arrow'))return;
+  else if(tour>=0&&e.key==='ArrowRight')stop(tour+1);
+  else if(tour>=0&&e.key==='ArrowLeft')stop(tour-1);
+  else if(/^[1-4]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey)setEra(+e.key-1,true);
+});
 
 /* Picking analítico: se marcha el rayo contra la función de altura en vez de
    recorrer los 80.000 triángulos del terreno (Raycaster no tiene BVH). */
@@ -1737,8 +1765,9 @@ function setEra(i,fromUser){
 }
 setEra(3);
 
-/* ---------- Sonido ambiente (Web Audio, sintetizado) ---------- */
+/* ---------- Sonido ambiente y música (Web Audio) ---------- */
 let AC=null,snd=null,sndOn=false,prevPh=0;
+const musicLevel=$('#music-level'),musicStatus=$('#music-status');
 function noiseBuf(sec,brown){const len=AC.sampleRate*sec,b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.5}else d[i]=w}return b}
 function loopSrc(buf){const s=AC.createBufferSource();s.buffer=buf;s.loop=true;s.start();return s}
 function audioInit(){
@@ -1755,8 +1784,47 @@ function audioInit(){
   const fireF=AC.createBiquadFilter(),fireG=AC.createGain();
   fireF.type='bandpass';fireF.frequency.value=1650;fireF.Q.value=.8;fireG.gain.value=0;
   loopSrc(tB).connect(fireF).connect(fireG).connect(master);
-  snd={master,hush,seaG,seaF,wF,wG,white,tB,fireG,tideGain:null};
+  snd={master,hush,seaG,seaF,wF,wG,white,tB,fireG,tideGain:null,music:null};
 }
+
+// «La memoria del mar» se carga al activar el sonido. Un único bucle usa
+// el reloj de audio, independiente de los fotogramas y los cambios de era.
+async function startMusic(){
+  if(snd.music||snd.loadingMusic)return;
+  snd.loadingMusic=true;
+  musicStatus.textContent='';
+  musicLevel.hidden=false;
+  try{
+    const response=await fetch('audio/la-memoria-del-mar.mp3');
+    if(!response.ok)throw new Error(response.status);
+    const track=await AC.decodeAudioData(await response.arrayBuffer());
+    const music=AC.createGain();
+    music.gain.value=0;
+    music.connect(snd.master);
+    loopSrc(track).connect(music);
+    snd.music=music;
+    mixMusic();
+  }catch{
+    // Los efectos siguen disponibles. Volver a activar Sonido reintenta la carga.
+    musicLevel.hidden=true;
+    musicStatus.textContent='no disponible';
+  }finally{
+    snd.loadingMusic=false;
+  }
+}
+function mixMusic(){
+  if(!snd?.music)return;
+  const impact=uImpact.value,birth=uBirth.value,tide=uTide.value;
+  const blast=ss(-.95,-.2,impact)*(1-ss(.6,3,impact));
+  const beats=ss(.5,1.8,birth)*(1-ss(3.6,6.5,birth));
+  const bells=ss(1.8,3,tide)*(1-ss(13.4,14.95,tide));
+  const wave=ss(6,8.5,tide)*(1-ss(10.4,11.8,tide));
+  const level=musicLevel.valueAsNumber*.007*(1-.82*blast-.55*beats-.45*bells-.34*wave);
+  if(level===snd.musicTarget)return;
+  snd.musicTarget=level;
+  snd.music.gain.setTargetAtTime(level,AC.currentTime,.12);
+}
+musicLevel.addEventListener('input',mixMusic);
 function thump(t,f,v,out=snd.master){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(out);o.start(t);o.stop(t+.45)}
 let heartVol=.5;
 function heartSound(P,a){const t=AC.currentTime+.02,v=Math.max(.02,heartVol*a);thump(t,58,v);thump(t+.16*P,50,v*.65)}
@@ -1839,6 +1907,7 @@ function thunder(t=AC.currentTime+.3+Math.random()*.9,out=snd.master){const s=AC
   const v=.25+.75*Math.max(0,1-controls.target.distanceTo(CORONA)/120);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+2.8);s.connect(f).connect(g).connect(out);s.start(t);s.stop(t+3)}
 const CORONA=new THREE.Vector3(0,8,-58),HEART=new THREE.Vector3(0,15,-7);
 function mix(tt){
+  mixMusic();
   const t=uBirth.value,fire=ss(2.8,3.45,t)*(1-ss(5.8,9.9,t));
   const calm=ss(0,1.9,t)*(1-ss(5,9,t));
   const T=AC.currentTime,zoom=camera.position.distanceTo(controls.target),near=Math.max(.35,Math.min(1,1.6-zoom/120));
@@ -1854,7 +1923,9 @@ function mix(tt){
 }
 $('#bt-snd').addEventListener('click',async()=>{
   try{if(!AC)audioInit();await AC.resume();sndOn=!sndOn;snd.master.gain.setTargetAtTime(sndOn?.85:0,AC.currentTime,.25);
-    if(!sndOn)cancelTideSound();
+    $('#music').hidden=!sndOn;
+    if(sndOn)startMusic();
+    else cancelTideSound();
     $('#bt-snd').setAttribute('aria-pressed',String(sndOn))}
   catch(e){$('#snd-t').textContent='Sonido no disponible';$('#bt-snd').disabled=true}
 });

@@ -2,7 +2,13 @@
 
 Mapa 3D interactivo de Vael'mar, un archipiélago mitológico formado por el cuerpo del titán caído Kor.
 
-Se puede girar y acercar la cámara, cambiar entre las cuatro eras del mundo, abrir las leyendas de cada lugar y seguir la ruta de la heroína Nimae. Incluye una galería de personajes con retratos ilustrados y fichas, y sonido ambiente generado en el navegador: mar, viento, truenos y el latido del volcán.
+Se puede girar y acercar la cámara, cambiar entre las cuatro eras del mundo, abrir las leyendas de cada lugar y seguir la ruta de la heroína Nimae. Incluye una galería de personajes con retratos ilustrados y fichas. El navegador genera el sonido del mar, el viento, los truenos y el latido del volcán.
+
+## La memoria del mar
+
+Activa **Sonido** para escuchar el ambiente y [La memoria del mar](audio/la-memoria-del-mar.mp3), una pieza instrumental original en 6/8 para flauta, arpa, laúd, cuerdas y percusión. La música se repite cada 96 segundos y sigue al cambiar de era. Baja de volumen durante la explosión, los primeros latidos y el hundimiento de Orvane.
+
+Ajusta **Música** para equilibrarla con el ambiente o bájala a cero para oír solo los efectos. **Sonido** silencia ambos. El mapa descarga la pista únicamente al activar el sonido y los efectos funcionan aunque la descarga falle.
 
 ## El Primer Latido
 
@@ -18,7 +24,8 @@ Arrastra el mapa para controlar la cámara durante la escena. Vuelve a elegir **
 
 ## Estructura
 
-- `index.html`: el sitio completo (Three.js 0.160 desde CDN, sin compilación).
+- `index.html`: mapa, interfaz y mezcla de audio (Three.js 0.160 desde CDN, sin compilación).
+- `audio/la-memoria-del-mar.mp3`: banda sonora en estéreo (1,5 MB).
 - `docs/biblia-del-mundo.md`: la biblia del mundo (cosmogonía, panteón, regiones, eras, pueblos, leyendas y personajes).
 
 ## Cómo verlo en local
