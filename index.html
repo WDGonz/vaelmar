@@ -1748,17 +1748,39 @@ function audioInit(){
   const seaF=AC.createBiquadFilter();seaF.type='lowpass';seaF.frequency.value=520;const seaG=AC.createGain();seaG.gain.value=.4;
   loopSrc(noiseBuf(6,true)).connect(seaF).connect(seaG).connect(master);
   const wF=AC.createBiquadFilter();wF.type='bandpass';wF.frequency.value=700;wF.Q.value=1.1;const wG=AC.createGain();wG.gain.value=.03;
-  loopSrc(noiseBuf(5,false)).connect(wF).connect(wG).connect(master);
+  const white=noiseBuf(5,false);
+  loopSrc(white).connect(wF).connect(wG).connect(master);
   const tB=noiseBuf(3,true);
   // El rumor de las brasas usa el mismo ruido filtrado que el viento.
   const fireF=AC.createBiquadFilter(),fireG=AC.createGain();
   fireF.type='bandpass';fireF.frequency.value=1650;fireF.Q.value=.8;fireG.gain.value=0;
   loopSrc(tB).connect(fireF).connect(fireG).connect(master);
-  snd={master,hush,seaG,seaF,wF,wG,tB,fireG,tideGain:null};
+  snd={master,hush,seaG,seaF,wF,wG,white,tB,fireG,tideGain:null};
 }
 function thump(t,f,v,out=snd.master){const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+.28);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.4);o.connect(g).connect(out);o.start(t);o.stop(t+.45)}
 let heartVol=.5;
 function heartSound(P,a){const t=AC.currentTime+.02,v=Math.max(.02,heartVol*a);thump(t,58,v);thump(t+.16*P,50,v*.65)}
+// La Hendidura abarca todo el mapa. Su volumen no depende de la distancia
+// a la Corona. El chasquido inicial se distingue incluso sin graves.
+function riftSound(){
+  const t=AC.currentTime;
+  function burstNoise(buffer,cutoff,endHz,level,attack,duration){
+    const src=AC.createBufferSource(),filter=AC.createBiquadFilter(),gain=AC.createGain();
+    src.buffer=buffer;
+    filter.type='lowpass';
+    filter.Q.value=-3;
+    filter.frequency.setValueAtTime(cutoff,t);
+    filter.frequency.exponentialRampToValueAtTime(endHz,t+duration);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(level,t+attack);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    src.connect(filter).connect(gain).connect(snd.master);
+    src.start(t);src.stop(t+duration);
+  }
+  burstNoise(snd.white,5200,380,.76,.006,.96);
+  burstNoise(snd.tB,720,110,.61,.105,2.9);
+  thump(t,125,.28);
+}
 // Las campanas pierden sus armónicos altos conforme se hunde Orvane.
 function ringBell(depth){
   const now=AC.currentTime;
@@ -1888,10 +1910,7 @@ renderer.setAnimationLoop(()=>{
     tr.t=Math.min(1,tr.t+dt/duration);
     if(tr.rift){
       const t=tr.t*duration-impactAt;
-      if(uImpact.value<0&&t>=0&&sndOn){
-        thump(AC.currentTime,84,.38);
-        thunder(AC.currentTime);
-      }
+      if(uImpact.value<0&&t>=0&&sndOn)riftSound();
       uImpact.value=t;
       // Termina de reunir el continente si se eligió El Llanto enseguida.
       uEra.value=tr.from*(1-ss(-impactAt,-.72,t))+ss(.2,1.95,t);
