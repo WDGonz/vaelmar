@@ -48,6 +48,10 @@ p{text-wrap:pretty}
 .lbl::after{content:'';display:block;width:7px;height:7px;margin:4px auto 0;border-radius:50%;background:var(--salt);box-shadow:0 0 8px var(--salt)}
 .lbl.reg{font:19px/1.1 Marcellus,Georgia,serif;color:var(--salt)}
 .lbl.reg::after{display:none}
+.lbl.salar{text-shadow:0 1px 2px #041921,0 0 3px #041921,0 0 6px #041921,0 0 10px #041921}
+.lbl.salar::after{box-shadow:0 0 0 1px #163545,0 0 6px #163545}
+.lbl.below{flex-direction:column-reverse}
+.lbl.below::after{margin:0 auto 4px}
 .lbl:hover,.lbl.on{color:var(--ember)}
 .lbl.on::after{background:var(--ember);box-shadow:0 0 10px var(--ember)}
 </style>
@@ -336,7 +340,8 @@ const PL=[
  {id:'torre',n:'La Torre Hundida',r:'bahia',x:-50,z:23,e:[2,3],lift:8,l:'El rey Orvane construyó una torre de hierro y basalto para llegar al corazón de Kor por debajo de la tierra. Cuando estaba por tocarlo, Ondria subió la marea en una sola noche y hundió la ciudad entera. La punta de la torre todavía asoma sobre el agua.'},
  {id:'muelle',n:'El Muelle de los Ahogados',r:'bahia',x:-69,z:28.5,e:[3],lift:5.9,l:'En las noches sin luna se oyen campanas bajo el agua. Los Orvanos creen que la ciudad sigue viva allá abajo, esperando a que alguien termine lo que empezó su rey.'},
  {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:11.6,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
- {id:'espejo',n:'El Espejo Blanco',r:'salinas',x:25,z:54,e:[1,2,3],lift:3,l:'Un lago seco tan liso que refleja el cielo. Los muertos que caminan hacia el sur llegan hasta aquí y se disuelven en su reflejo.'},
+ {id:'camino',n:'El Camino de los que Olvidan',r:'salinas',x:7,z:56,e:[2,3],lift:.45,l:'Los Peregrinos de Sal cruzan la Puerta de Sareth para olvidar una pena. Vuelven en paz, aunque a veces ya no recuerdan su propio nombre.'},
+ {id:'espejo',n:'El Espejo Blanco',r:'salinas',x:25,z:54,e:[1,2,3],lift:5.8,l:'Un lago seco tan liso que refleja el cielo. Los muertos que caminan hacia el sur llegan hasta aquí y se disuelven en su reflejo.'},
  {id:'islote',n:'El Islote del Llanto',r:'mar',x:38,z:32,e:[1,2,3],lift:4,l:'Una roca solitaria en medio del mar interior. Dicen que es el lugar donde cayó la última lágrima de Ondria.'}
 ];
 const ERAS=[
@@ -398,6 +403,7 @@ const SHW=[...SH.filter(s=>s.p!=='islote'),{r:'kor',p:'body',cx:2,cz:-2,rx:72,rz
 const ell=(x,z,s)=>{let dx=x-s.cx,dz=z-s.cz;if(s.rot){const c=Math.cos(s.rot),n=Math.sin(s.rot),a=dx*c+dz*n;dz=-dx*n+dz*c;dx=a}return (dx/s.rx)**2+(dz/s.rz)**2};
 const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz);t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-vx*t,z-az-vz*t)};
 const eyeSite=PL.find(p=>p.id==='ojo'),lakeY=11.35;
+const mirrorSite=PL.find(p=>p.id==='espejo'),mirrorY=.91;
 const channelX=z=>14+.35*(z+58);
 function land(x,z,whole){
   const n=fbm(x*.06+10,z*.06+3),n2=fbm(x*.18,z*.18);
@@ -419,7 +425,12 @@ function land(x,z,whole){
       case'bahia':
         top=1+1.4*t+n2*2+3.1*ss(.41,.82,n2)*ss(23,13,z);
         edge=.27;break;
-      case'salinas':top=.9+n2*.35;edge=.12;break;
+      case'salinas':{
+        // El lecho queda bajo la cara pulida incluso en los triángulos de la orilla.
+        const d=Math.hypot(x-mirrorSite.x,z-mirrorSite.z);
+        top=mirrorY-.19+ss(6.95,8.34,d)*(.24+n2*.37);
+        edge=.16;break;
+      }
       case'islote':top=1.4+3*t;edge=.3;break;
       default:top=2+n2*2.2;edge=.3;
     }
@@ -657,8 +668,31 @@ terrainMat.onBeforeCompile=sh=>{
         vec3 transformed=vec3(position);
         transformed.y=mix(hW,hB,split)+lift;
         vLand=transformed;`);
-  sh.fragmentShader=saltShader+riftWave+'varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
+  sh.fragmentShader=saltShader+riftWave+'uniform float uEra; varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
+    // Costras de sal: dos retículas desplazadas forman hexágonos. Las
+    // ondulaciones rompen la regularidad y el filtro suaviza las juntas de lejos.
+    if(vLand.z>36. && vLand.y>0. && uEra>0. && length((vLand.xz-vec2(6.,52.))/vec2(43.,14.))<1.14){
+      vec2 p=vLand.xz;
+      vec2 q=(p+.19*sin(p.yx*1.62)+.38*cos(p.yx*.53)+.048*sin(p*6.3))*.34;
+      vec2 period=vec2(1.,1.73205);
+      vec2 a=mod(q,period)-period*.5,b=mod(q-period*.5,period)-period*.5;
+      vec2 hex=dot(a,a)<dot(b,b)?a:b;
+      vec2 v=abs(hex);
+      float side=.5-max(v.x,dot(v,vec2(.5,.866025)));
+      float fade=1.-smoothstep(65.,165.,distance(vLand,cameraPosition));
+      float ridge=1.-smoothstep(.012,.047,side);
+      float shade=1.-smoothstep(.0,.107,side);
+      float cell=fract(sin(dot(floor((q-hex)*2.+.5),vec2(3.71,15.2)))*259.1);
+      float seams=sin(p.x*.38+p.y*.52)+cos(p.x*.25-p.y*.76);
+      vec3 salt=mix(vec3(.49,.72,.79),vec3(.99,.93,.79),.34+cell*.26+seams*.17);
+      salt=mix(salt,vec3(.23,.57,.65),shade*.71*fade);
+      salt=mix(salt,vec3(1.,.98,.94),ridge*fade);
+      float rose=length((p-vec2(-22.,52.))*vec2(.092,.21));
+      salt=mix(salt,vec3(.98,.53,.45),.65*(1.-smoothstep(.25,1.2,rose+.08*seams)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,salt,uEra*smoothstep(.12,.78,vLand.y));
+      totalEmissiveRadiance+=uEra*vec3(.037,.07,.095)*(.57+ridge*fade);
+    }
     if(uTide>10.7 && vLand.y>0.){
       float dist=length(vLand.xz-uBay.xz);
       float age=saltAge(dist)+.035*sin(vLand.x*1.35)*cos(vLand.z*.96);
@@ -852,19 +886,20 @@ for(let i=0;i<N;i++){
   coastData[4*i+1]=Math.round(255*THREE.MathUtils.clamp((hB[i]+8)/40,0,1));
   coastData[4*i+2]=255*vn(pos.getX(i)*.38,pos.getZ(i)*.38);
 }
-// Línea de costa de Los Dedos, Orvane y la Corona sobre la malla real. El canal alfa guarda
+// Línea de costa de las islas sobre la malla real. El canal alfa guarda
 // la cercanía a la rompiente, incluso donde el fondo cae a plomo.
-const breakers=[],bayRocks=[],crownRocks=[];
+const breakers=[],bayRocks=[],crownRocks=[],saltShore=[];
 for(let i=0;i<N;i++){
   const x=pos.getX(i),z=pos.getZ(i);
   const west=x< -26&&x> -96&&z>6&&z<44;
   const north=z< -42&&z> -76&&Math.abs(x)<35;
-  if(!north&&!west&&(x<45||x>110||z< -42||z>22))continue;
+  const south=z>36&&Math.hypot((x-6)/43,(z-52)/14)<1.19;
+  if(!south&&!north&&!west&&(x<45||x>110||z< -42||z>22))continue;
   for(const j of [i+1,i+gN]){
     if((hB[i]>0)===(hB[j]>0))continue;
     const k=hB[i]/(hB[i]-hB[j]);
     const bx=x+(pos.getX(j)-x)*k,bz=z+(pos.getZ(j)-z)*k;
-    (north?crownRocks:west?bayRocks:breakers).push([bx,bz]);
+    (south?saltShore:north?crownRocks:west?bayRocks:breakers).push([bx,bz]);
     for(let b=-3;b<=3;b++)for(let a=-3;a<=3;a++){
       const p=i+a+b*gN,d=Math.hypot(pos.getX(p)-bx,pos.getZ(p)-bz);
       coastData[4*p+3]=Math.max(coastData[4*p+3],255*(1-d/4));
@@ -2459,9 +2494,266 @@ let animateSareth;
   put(sareth,puerta.e);
 }
 
-/* Espejo Blanco */
-{const m=new THREE.Mesh(new THREE.CircleGeometry(7,40),M('#eaf6f8',{roughness:.08,metalness:.3,emissive:'#9cc8d4',emissiveIntensity:.3,flatShading:false}));
- m.rotation.x=-Math.PI/2;m.position.set(25,gy(25,54)+.12,54);put(m,[1,2,3])}
+/* Las Salinas del Olvido. La llanura queda abierta entre la puerta y el
+   espejo. El borde del salar concentra las terrazas y los cristales altos. */
+const saltFlats=new THREE.Group(),saltRoad=new THREE.Group();
+const saltPath=new THREE.CatmullRomCurve3([
+  [-29,49],[-18,45],[-9,44],[-6,46],[-6,50],[-5,54],[0,57],[7,56],
+  [12,53],[15,48],[21,45],[25,46],[25,48]
+].map(([x,z])=>new THREE.Vector3(x,0,z)));
+{
+  const saltSteps=saltPath.getSpacedPoints(92);
+  const slabs=parts(),prisms=parts(),talus=parts();
+  const white='#fff8e4',blue='#86cce0',shadow='#48859d';
+  slabs.column(shadow,0,-1.24,0,1.1,1.26,2.72,6);
+  slabs.column('#9cd2d9',0,.25,0,1.05,1.12,.29,6);
+  slabs.column('#e7dac7',0,.49,0,.93,1.04,.2,6);
+  slabs.column(white,0,.65,0,.92,.97,.17,6);
+  // El prisma hexagonal se afila en seis facetas de distinto color.
+  function shard(x,z,r,h,tilt){
+    const face=['#306982','#88dadf','#f1ffff','#a4e3e3','#598ea6','#38788f'];
+    const point=(i,y,w)=>[x+r*w*Math.sin(i*Math.PI/3)+tilt*y,h*y,z+r*w*Math.cos(i*Math.PI/3)];
+    for(let i=0;i<6;i++){
+      const j=i+1,a=point(i,.73,.84),b=point(j,.73,.84);
+      prisms.face(face[i],point(i,0,1),point(j,0,1),b,a);
+      prisms.face(i%2?white:blue,a,b,point(0,1,0));
+    }
+  }
+  shard(0,0,.36,1.93,.21);
+  shard(.51,.04,.25,1.25,.56);
+  shard(-.32,.38,.28,1.13,-.4);
+  shard(.17,-.42,.22,.84,.17);
+  talus.add('#f9edd3',new THREE.DodecahedronGeometry(.61).scale(1,.63,.94));
+  talus.column('#c3e1df',.59,.13,.13,.33,.46,.47,6);
+  talus.column(white,-.28,.24,.36,.24,.29,.47,6);
+
+  const shore=[],spires=[],rocks=[];
+  for(const [x,z] of saltShore){
+    const r=.65+hash(x,z)*1.13;
+    shore.push([x,-.12,z,r,.74+hash(z,11)*1.06]);
+    if(hash(z,x)<.34)shore.push([x+1.11,-.13,z+1.21,r*.73,.48+hash(z,64)*.81]);
+  }
+  for(let i=0;i<(QL?380:670);i++){
+    const x=-36+hash(i,343)*84,z=37+hash(i,344)*30,h=groundAt(x,z);
+    if(h<.64||Math.hypot(x+6,z-50)<7||Math.hypot(x-25,z-54)<8.15||
+      saltSteps.some(p=>Math.hypot(x-p.x,z-p.z)<1.72))continue;
+    const size=.28+hash(i,345)*.79;
+    const edge=Math.abs(z-52)>.66*14||x< -26||x>35;
+    if(edge&&hash(i,348)<.28){
+      spires.push([x,h-.19,z,size,size*(.62+hash(i,349)*1.24)]);
+    }else if(edge||hash(i,3438)<.29)rocks.push([x,h-.07,z,size,size*.82]);
+  }
+  for(const [x,z,h] of [[-29,53,2.9],[-22,57,1.61],[-16,43,2.74],[-14,59,1.45],
+    [3,43,2.89],[7,44.4,1.47],[14,62,2.28],[20,49,1.19],[31,48,2.16],[37,53,3.18],[41,51,1.72]]){
+    const y=groundAt(x,z);
+    if(y<.58)continue;
+    spires.push([x,y-.19,z,1.53,h],[x-1.45,groundAt(x-1.45,z)-.18,z,1.06,h*.72]);
+  }
+  for(let i=0;i<62;i++){
+    const a=i*Math.PI/31,r=7.48+hash(i,57)*.65,x=25+Math.sin(a)*r,z=54+Math.cos(a)*r;
+    if(Math.abs(x-25)<1.8||groundAt(x,z)<.72)continue;
+    const size=.48+hash(i,55)*.67;
+    rocks.push([x,groundAt(x,z)-.08,z,size,size*.64]);
+    if(i%6===0)spires.push([x,groundAt(x,z)-.18,z,.68,size*(z>54?.55:1.18)]);
+  }
+  const dummy=new THREE.Object3D();
+  for(const [model,spots] of [[slabs,shore],[prisms,spires],[talus,rocks]]){
+    const mesh=new THREE.InstancedMesh(model.build(),solid,spots.length);
+    spots.forEach(([x,y,z,r,h],i)=>{
+      dummy.position.set(x,y,z);
+      dummy.rotation.y=hash(z,x)*6.28;
+      dummy.scale.set(r,h,r*(.65+hash(x,81)*.53));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i,dummy.matrix);
+      mesh.setColorAt(i,tmp.setScalar(.73+hash(z,x)*.48));
+    });
+    saltFlats.add(mesh);
+  }
+  // Un destello en cada punta, desfasado para evitar que parpadeen a la vez.
+  const tips=new THREE.BufferGeometry().setFromPoints(spires.map(([x,y,z,r,h])=>{
+    const angle=hash(z,x)*6.28;
+    return new THREE.Vector3(x+.21*r*Math.cos(angle),y+h*1.93,z-.21*r*Math.sin(angle));
+  }));
+  saltFlats.add(new THREE.Points(tips,new THREE.ShaderMaterial({
+    uniforms:{time:uTime},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    vertexShader:`
+      uniform float time;
+      varying float strength;
+      void main(){
+        vec4 pos=modelViewMatrix*vec4(position,1.);
+        float phase=dot(position,vec3(.79,2.34,6.78));
+        strength=smoothstep(.85,1.,sin(phase+time*1.54))*(1.-smoothstep(65.,130.,-pos.z));
+        gl_PointSize=clamp(830./max(1.,-pos.z),2.,36.);
+        gl_Position=projectionMatrix*pos;
+      }`,
+    fragmentShader:`
+      varying float strength;
+      void main(){
+        vec2 d=abs(gl_PointCoord-.5);
+        float sparkle=exp(-length(d)*14.)+exp(-min(d.x,d.y)*64.-length(d)*5.);
+        gl_FragColor=vec4(.84,.98,1.,strength*sparkle);
+      }`
+  })));
+  put(saltFlats,[1,2,3],{rise:true});
+}
+
+/* Camino de los que Olvidan. Las huellas de los peregrinos sólo aparecen
+   con los humanos. Los hitos repiten el sello hexagonal de la Puerta. */
+{
+  const stones=parts(),lights=parts(),prints=parts();
+  const gold='#d69946',navy='#19405a',ivory='#fff6d4';
+  const center=PL.find(p=>p.id==='camino');
+  saltRoad.position.set(center.x,0,center.z);
+  function marker(x,z,scale){
+    const y=groundAt(x,z);
+    x-=center.x;z-=center.z;
+    const block=(c,h,r,b,d)=>stones.column(c,x,y+h*scale,z,r*scale,b*scale,d*scale,6);
+    block('#899495',.04,.68,.83,.49);
+    block(ivory,.38,.49,.64,.27);
+    block(navy,1.04,.33,.46,1.1);
+    for(const h of [.62,1.51])block(gold,h,.47,.47,.1);
+    block(ivory,1.69,.54,.44,.21);
+    lights.add('#79ffff',new THREE.OctahedronGeometry(.29*scale).scale(1,1.62,1).translate(x,y+2.26*scale,z));
+    stones.add(gold,new THREE.TorusGeometry(.51*scale,.066*scale,5,6).rotateZ(Math.PI/6)
+      .translate(x,y+2.33*scale,z));
+    stones.add(gold,new THREE.OctahedronGeometry(.16*scale).translate(x,y+2.88*scale,z));
+  }
+  const curve=saltPath.getSpacedPoints(135);
+  curve.forEach((p,i)=>{
+    const q=curve[Math.min(i+1,curve.length-1)],angle=Math.atan2(q.x-p.x,q.z-p.z);
+    const side=i%2?-1:1,dx=Math.cos(angle),dz=-Math.sin(angle);
+    if(i%17===5&&Math.hypot(p.x+6,p.z-50)>6){
+      marker(p.x+dx*1.55*side,p.z+dz*1.55*side,.82+.22*hash(i,17));
+    }
+    if(Math.hypot(p.x+6,p.z-50)<3.41||Math.hypot(p.x-25,p.z-54)<7.15)return;
+    for(const track of [-.37,.48]){
+      const shift=track+.135*side+.08*hash(i,39);
+      const x=p.x+shift*dx,z=p.z+shift*dz,y=groundAt(x,z);
+      if(y<.85)continue;
+      prints.add(track>0?'#86979e':'#b9aea0',new THREE.CylinderGeometry(1,1,.083,6)
+        .scale(.094,1,.189).rotateY(angle+.17*side).translate(x-center.x,y-.014,z-center.z));
+    }
+  });
+  saltRoad.add(new THREE.Mesh(stones.build(),solid),new THREE.Mesh(lights.build(),luminous),
+    new THREE.Mesh(prints.build(),solid));
+  put(saltRoad,center.e,{rise:true,arrival:8.5});
+}
+
+/* Espejo Blanco. Reflejo del cielo y las nubes de la escena sobre un
+   lecho seco. No necesita otra cámara ni volver a dibujar el mapa. */
+{
+  const mirror=new THREE.Group();
+  mirror.position.set(mirrorSite.x,mirrorY,mirrorSite.z);
+  const surface=new THREE.ShaderMaterial({
+    uniforms:{dome:{value:domeTex},cloud:{value:cloudTex},time:uTime,
+      moon:{value:CEL},day:uDawn,skyTint:{value:sky.material.color}},
+    vertexShader:`
+      varying vec3 world;
+      varying vec2 p;
+      void main(){
+        p=position.xz;
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 world;
+      varying vec2 p;
+      uniform sampler2D dome,cloud;
+      uniform float time,day;
+      uniform vec3 moon,skyTint;
+      void main(){
+        vec3 ray=reflect(normalize(world-cameraPosition),vec3(0.,1.,0.));
+        vec2 uv=vec2(fract(atan(ray.z,-ray.x)/6.283185),asin(clamp(ray.y,-1.,1.))/3.141593+.5);
+        vec3 sky=texture2D(dome,uv).rgb*skyTint;
+        vec4 haze=texture2D(cloud,uv+vec2(time*.0016,0.));
+        float r=length(p),a=atan(p.y,p.x+.00001);
+        float salt=r+.17*sin(a*7.)+.09*cos(13.*a)+.07*sin(p.x*3.+p.y);
+        float rim=smoothstep(4.85,7.17,salt);
+        vec3 base=mix(vec3(.016,.094,.23),vec3(.43,.57,.69),pow(1.-ray.y,2.));
+        vec3 c=base+sky*2.4+haze.a*haze.rgb*1.25;
+        c+=day*vec3(.34,.14,.04);
+        // Destellos discretos del firmamento al cambiar el ángulo de la mirada.
+        vec2 grid=ray.xz*38.;
+        float seed=fract(sin(dot(floor(grid),vec2(33.31,74.41)))*734.15);
+        vec2 d=abs(fract(grid)-.5);
+        float star=exp(-length(d)*20.)+.56*exp(-min(d.x,d.y)*41.-length(d)*6.);
+        c+=step(.83,seed)*star*(1.-day)*(.74+.24*sin(seed*225.+time));
+        float lunar=length(ray-moon);
+        c+=vec3(.99,.89,.65)*(exp(-lunar*13.)+1.-smoothstep(.013,.022,lunar));
+        c=mix(c,vec3(.61,.9,.95),.87*rim);
+        c+=vec3(.4,.52,.49)*exp(-abs(salt-6.56)*7.);
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const disk=new THREE.Mesh(new THREE.CircleGeometry(7.39,72).rotateX(-Math.PI/2),surface);
+  mirror.add(disk);
+  put(mirror,mirrorSite.e);
+
+  // Siluetas con mantos y reflejos. La segunda copia se proyecta sobre el
+  // lago desde la cámara, así la imagen queda unida al pie de cada figura.
+  const cloak=parts();
+  cloak.column('#80c4f1',0,.77,0,.29,.54,1.54,8);
+  cloak.column('#d4f8ff',0,1.42,0,.19,.53,.53,8);
+  cloak.add('#f1ffff',new THREE.IcosahedronGeometry(.37,1).scale(.94,1.29,1).translate(0,1.81,0));
+  cloak.add('#346189',new THREE.IcosahedronGeometry(.26,1).scale(.95,1.33,.63).translate(0,1.8,.21));
+  for(const side of [-1,1]){
+    cloak.beam('#baefff',[side*.31,1.44,0],[side*.47,.71,.06],.18);
+    cloak.beam('#ffeeac',[side*.12,1.31,.43],[side*.23,.07,.47],.04);
+  }
+  const body=cloak.build(),souls=new THREE.Group();
+  body.setAttribute('pilgrim',new THREE.InstancedBufferAttribute(new Float32Array([0,1,2,3,4,5]),1));
+  souls.position.copy(mirror.position);
+  const robes=new THREE.ShaderMaterial({
+    uniforms:{time:uTime,level:{value:mirrorY}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+    vertexShader:`
+      uniform float time,level;
+      varying vec3 tint;
+      varying float opacity;
+      varying vec2 at;
+      attribute vec3 color;
+      attribute float pilgrim;
+      void main(){
+        bool echo=pilgrim>=3.;
+        float id=mod(pilgrim,3.);
+        float age=fract(time*.079+id/3.+.048);
+        vec3 local=position;
+        local.x+=.07*sin(age*38.+local.y*2.)*max(0.,1.-local.y);
+        local.z-=.2*max(0.,.8-local.y);
+        local.y+=.065+.04*sin(age*42.);
+        local+=vec3((id-1.)*3.11+.26*sin(age*5.+id),0.,-5.08+age*9.21);
+        vec3 pos=(modelMatrix*vec4(local,1.)).xyz;
+        if(echo){
+          pos.y=2.*level-pos.y;
+          float t=(cameraPosition.y-level)/max(.01,cameraPosition.y-pos.y);
+          pos=mix(cameraPosition,pos,clamp(t,0.,1.));
+          pos.y=level+.012;
+        }
+        at=pos.xz-modelMatrix[3].xz;
+        float vanish=smoothstep(.66,1.,age);
+        opacity=smoothstep(0.,.13,age)*(1.-smoothstep(.0,.28,vanish-position.y*.32));
+        opacity*=echo ? .28 : .78;
+        tint=color*(.55+.37*min(1.5,position.y));
+        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 tint;
+      varying float opacity;
+      varying vec2 at;
+      void main(){
+        gl_FragColor=vec4(tint,opacity*(1.-smoothstep(6.,6.76,length(at))));
+        #include <colorspace_fragment>
+      }`
+  });
+  robes.forceSinglePass=true;
+  const pilgrims=new THREE.InstancedMesh(body,robes,6);
+  pilgrims.frustumCulled=false;
+  pilgrims.renderOrder=1;
+  souls.add(pilgrims);
+  put(souls,[2,3],{arrival:9});
+}
+
 /* El corazón que late */
 const hc=land(0,-7,false)[0];
 const core=new THREE.Mesh(new THREE.SphereGeometry(3,16,12),new THREE.MeshStandardMaterial({color:'#2a0d05',emissive:'#ff5a2a',emissiveIntensity:2}));
@@ -3077,7 +3369,13 @@ const mk=(txt,kind,p,eras,fn)=>{const b=document.createElement('button');b.class
 REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>openReg(r.id))});
 mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
 PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
+const flatsPlaces=PL.filter(p=>p.r==='salinas').map(p=>p.lb);
+flatsPlaces.forEach(l=>l.el.classList.add('salar'));
+// El nombre del camino va por debajo de las huellas para dejar visibles la puerta y el espejo.
+const pathLabel=PL.find(p=>p.id==='camino').lb;
+pathLabel.el.classList.add('below');
 const forestLabel=REG.find(r=>r.id==='bosque').lb;
+const flatsLabel=REG.find(r=>r.id==='salinas').lb;
 const crownLabel=REG.find(r=>r.id==='corona').lb;
 const bayLabel=REG.find(r=>r.id==='bahia').lb;
 const spireLabel=PL.find(p=>p.id==='torre').lb;
@@ -3104,6 +3402,8 @@ function focusPlace(p,dist){
     ojo:{height:1.35,span:16.5,az:.13,elev:.86},
     torre:era===2?{height:12.4,span:36,az:.58,elev:.43}:{height:.8,span:25,az:.42,elev:.82},
     muelle:{height:2.2,span:13.8,az:-.8,elev:.45},
+    espejo:{height:.86,span:19,az:.11,elev:.64},
+    camino:{height:2.15,span:23,az:.53,elev:.46},
     puerta:{height:4.8,span:14,az:.28,elev:.4},
     arbol:{height:8.4,span:25,az:.17,elev:.37},
     claro:{height:1.6,span:17,az:.49,elev:.52},
@@ -3112,7 +3412,7 @@ function focusPlace(p,dist){
     faro:{height:6.2,span:20,az:1.12,elev:.32}
   }[p.id];
   if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
-  const labelSpace=p.r==='corona'||p.r==='bahia'||p.id==='arbol'||p.id==='faro'?36:0;
+  const labelSpace=p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'?36:0;
   fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,labelSpace);
 }
 // Elegir el hueco junto a la cabecera o debajo de ella según la forma del modelo.
@@ -3169,6 +3469,7 @@ function openReg(id){
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
   showPanel();
   if(id==='bosque'&&era>0)fitLandmark(-62,8,-29,.1,.6,75,37,22);
+  else if(id==='salinas'&&era>0)fitLandmark(6,2,52,.13,.79,88,37,22);
   else if(id==='corona'&&era>0)fitLandmark(0,11,-58,.13,.64,70,45,22);
   else if(id==='bahia'&&era>0)fitLandmark(-60,era===2?7:1,24,.42,.77,66,era===2?54:40,18);
   else if(id==='dedos'&&era>0)fitLandmark(77,3,-10,.04,.87,73,61);
@@ -3550,7 +3851,10 @@ renderer.setAnimationLoop(()=>{
     if(o.g===drownedPier&&tide>=0)want=ss(10.4,11.6,tide);
     if(birth>=0&&o.arrival)want=ss(o.arrival,o.arrival+.55,birth);
     o.s+=(want-o.s)*Math.min(1,dt*(reduce?60:4));
-    o.g.scale.setScalar(Math.max(.001,o.s));o.g.visible=o.s>.01;
+    // Las terrazas y el camino emergen en su sitio, sin deslizarse por el mapa.
+    if(o.rise)o.g.scale.y=Math.max(.001,o.s);
+    else o.g.scale.setScalar(Math.max(.001,o.s));
+    o.g.visible=o.s>.01;
     if(o.sink){
       if(tide>=1.75)o.g.position.y=o.sink[3]*ss(8.83,10.95,tide);
       else o.g.position.y+=((tide>=0?0:o.sink[era])-o.g.position.y)*Math.min(1,dt*(reduce?60:tide>=0?5:1.5));
@@ -3699,15 +4003,29 @@ renderer.setAnimationLoop(()=>{
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
   spireLabel.pos.y=9+towerDepth+tower.position.y;
-  const closeRegion=controls.target.distanceToSquared(crownLabel.pos)<37*37?crownLabel:
+  const closeRegion=controls.target.distanceToSquared(flatsLabel.pos)<36*36?flatsLabel:
+    controls.target.distanceToSquared(crownLabel.pos)<37*37?crownLabel:
     controls.target.distanceToSquared(bayLabel.pos)<32*32?bayLabel:
     controls.target.distanceToSquared(coastLabel.pos)<42*42?coastLabel:
     controls.target.distanceToSquared(forestLabel.pos)<24*24&&camera.position.distanceTo(forestLabel.pos)<205?forestLabel:null;
   for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
     if(l===closeRegion)vis=false;
-    if(l.kind==='pl'&&d>150&&l!==selLb)vis=false;if(l.kind==='reg'&&d<48)vis=false;
-    if(vis){v.copy(l.pos).project(camera);if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)vis=false;else{l.x=(v.x+1)/2*w;l.y=(1-v.y)/2*h;l.el.style.transform=`translate(${l.x}px,${l.y}px) translate(-50%,-100%)`;cand.push(l)}}
-    l.el.style.display=vis?'block':'none'}
+    const inFlats=closeRegion===flatsLabel&&flatsPlaces.includes(l);
+    if(l.kind==='pl'&&d>150&&l!==selLb&&!inFlats)vis=false;
+    if(l.kind==='reg'&&d<48)vis=false;
+    if(vis){
+      v.copy(l.pos).project(camera);
+      vis=v.z<=1&&Math.abs(v.x)<=1.1&&Math.abs(v.y)<=1.1;
+    }
+    l.el.style.display=vis?(l===pathLabel?'flex':'block'):'none';
+    if(vis){
+      l.x=(v.x+1)/2*w;
+      l.y=(1-v.y)/2*h;
+      if(l===pathLabel)l.y+=(l.h||l.el.offsetHeight)-4;
+      l.el.style.transform=`translate(${l.x}px,${l.y}px) translate(-50%,-100%)`;
+      cand.push(l);
+    }
+  }
   if(selLb){const k=cand.indexOf(selLb);if(k>0){cand.splice(k,1);cand.unshift(selLb)}}
   const placed=[];
   for(const l of cand){
