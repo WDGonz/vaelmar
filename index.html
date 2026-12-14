@@ -311,6 +311,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
    misma condición que el @media del CSS: si no coinciden, el encuadre de la cámara
    y el layout se desincronizan. */
 const shortMQ=matchMedia('(max-height:560px), (min-width:761px) and (max-width:960px) and (orientation:landscape), (pointer:coarse) and (max-height:820px) and (orientation:landscape)');
+let era=3,tr=null,titanZoom=1;
 const isShort=()=>shortMQ.matches;
 /* Nivel de calidad: puntero grueso, pantalla angosta o pocos núcleos. Solo afecta
    a píxeles y a cuántas partículas se dibujan, nunca a la posición del mundo. */
@@ -400,7 +401,40 @@ for(const angle of [-60,-30,0,30,60]){
   SH.push({r:'dedos',p:'dedos',cx:66+mid*Math.cos(rot),cz:-10+mid*Math.sin(rot),
     rx:(tip-root)/2,rz:angle===0?4:3.65,rot});
 }
-const SHW=[...SH.filter(s=>s.p!=='islote'),{r:'kor',p:'body',cx:2,cz:-2,rx:72,rz:58}];
+// En El Abrazo, los promontorios aún son las extremidades de un solo macizo.
+// La izquierda descansa hacia la futura bahía. El este conserva los cinco cabos.
+const SHW=SH.filter(s=>s.p==='corazon');
+const titanLimbs=[];
+function titanMass(x,z,rx,rz,height,rot=0){
+  SHW.push({r:'kor',p:'body',cx:x,cz:z,rx,rz,height,rot});
+}
+function limb(a,b,w,h){
+  const dx=b[0]-a[0],dz=b[1]-a[1];
+  titanMass((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(dx,dz)*.5+w*.61,w,h,Math.atan2(dz,dx));
+}
+titanMass(0,-54,21,20,10);
+titanMass(0,-34,14,19,8);
+titanMass(0,-13,35,25,9);
+titanMass(0,10,23,26,7);
+titanMass(0,27,25,13,6);
+for(const side of [-1,1]){
+  const left=side<0;
+  const shoulder=[side*29,-22],elbow=[side*48,left?-13:-19],hand=[side*69,left?10:-10];
+  const hip=[side*11,27],knee=[side*15,49],heel=[side*16,68],foot=[side*22,77];
+  titanMass(...shoulder,14,14,8);
+  limb(shoulder,elbow,10,7);limb(elbow,hand,9,6);
+  titanMass(...hand,14,13,5);
+  limb(hip,knee,11,7);limb(knee,heel,8.6,4.85);limb(heel,foot,8.5,4.3);
+  const fingers=[];
+  for(let i=0;i<5;i++){
+    const angle=(i-2)*27*D+(left ? .68 : 0),reach=[30,35,38,35,29][i];
+    const point=d=>[hand[0]+side*Math.cos(angle)*d,hand[1]+Math.sin(angle)*d];
+    const root=point(8),tip=point(reach);
+    limb(root,tip,3.65,2.56);
+    fingers.push([root,tip]);
+  }
+  titanLimbs.push({side,shoulder,elbow,hand,fingers,hip,knee,heel,foot});
+}
 const ell=(x,z,s)=>{let dx=x-s.cx,dz=z-s.cz;if(s.rot){const c=Math.cos(s.rot),n=Math.sin(s.rot),a=dx*c+dz*n;dz=-dx*n+dz*c;dx=a}return (dx/s.rx)**2+(dz/s.rz)**2};
 const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz);t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-vx*t,z-az-vz*t)};
 const eyeSite=PL.find(p=>p.id==='ojo'),lakeY=11.35;
@@ -450,10 +484,11 @@ function land(x,z,whole){
   const n=fbm(x*.06+10,z*.06+3),n2=fbm(x*.18,z*.18);
   let best=-7+n2*1.6,reg=null,tb=0;
   for(const s of whole?SHW:SH){
-    const d=ell(x,z,s)+(n-.5)*.55;
+    const d=ell(x,z,s)+(n-.5)*(s.p==='body' ? .33 : .55);
     if(d>=1)continue;
     const t=1-d,r=Math.sqrt(Math.max(d,0));let top,edge;
     switch(s.p){
+      case'body':top=1.2+s.height*Math.sqrt(t)+2.5*(n2-.5);edge=.32;break;
       case'corona':
         top=4.1+5.5*t+n2*4.65+3.5*ss(.46,.8,n2)*ss(-54,-65,z);
         edge=.09;break;
@@ -494,8 +529,9 @@ function land(x,z,whole){
     if(h>best){best=h;reg=s.r;tb=t}
   }
   // La orilla del Ojo existe incluso antes de la fractura.
-  if(x< -6&&x> -22&&z< -53&&z> -69){
-    const d=Math.hypot(x-eyeSite.x,z-eyeSite.z);
+  const eyeX=whole ? -Math.abs(x) : x;
+  if(Math.abs(eyeX-eyeSite.x)<8&&Math.abs(z-eyeSite.z)<8){
+    const d=Math.hypot(eyeX-eyeSite.x,z-eyeSite.z);
     const bed=lakeY-1.1+1.65*ss(4.25,5.5,d);
     best+=(bed-best)*(1-ss(5.5,7.45,d));
   }
@@ -531,11 +567,15 @@ function nearTrail(x,z){
   return d;
 }
 const PAL={corona:[C('#242638'),C('#677b94')],bosque:[C('#2c4f31'),C('#4f7d4a')],corazon:[C('#181622'),C('#584850')],dedos:[C('#8a7350'),C('#b39466')],bahia:[C('#414844'),C('#ac764d')],salinas:[C('#d9d4c6'),C('#f4f1e8')],mar:[C('#6d7466'),C('#8f9583')],kor:[C('#3a3634'),C('#5a5450')]};
-const K={heath:C('#898b43'),sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
+const K={heath:C('#898b43'),sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),stone:C('#47423f'),stone2:C('#6a625d'),basalt:C('#192939'),vein:C('#657482'),ash:C('#1c1817'),peak:C('#9aa0a6')};
 function col(o,h,reg,t,x,z,whole){
   const n=fbm(x*.25,z*.25);
   if(h<-.15){o.copy(K.deep).lerp(K.shal,ss(-6,-.3,h));return}
-  if(whole||!reg){o.copy(K.stone).lerp(K.stone2,n);return}
+  if(whole){
+    o.copy(K.basalt).lerp(K.vein,ss(.16,.81,n)*.8).lerp(K.shal,.58*(1-ss(0,2.6,h)));
+    return;
+  }
+  if(!reg){o.copy(K.stone).lerp(K.stone2,n);return}
   const p=PAL[reg]||PAL.kor;o.copy(p[0]).lerp(p[1],n);
   if(reg==='corazon')o.lerp(K.ash,.28*ss(9,17,h));
   if(reg==='dedos')o.lerp(K.heath,.92*ss(.34,.62,vn(x*.22,z*.21))).lerp(K.sand,.25*ss(.4,.71,n));
@@ -896,6 +936,14 @@ waterMat.onBeforeCompile=sh=>{
 		normal=normalize(normal+(uXv*wgx+uZv*wgz)*uAmp);
 	}`).replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
+    // Ondria aún cubre el fondo del futuro archipiélago.
+    if(uSea<1.){
+      vec2 seaPoint=vWPos.xz;
+      float swell=sin(length(seaPoint)*.16+uTime*.62+sin(seaPoint.x*.09)*1.3+sin(seaPoint.y*.21));
+      swell+=.51*sin(dot(seaPoint,vec2(.17,.33))-uTime*.71);
+      vec3 ocean=vec3(.006,.067,.106)+vec3(.002,.007,.009)*swell;
+      diffuseColor.rgb=mix(ocean,diffuseColor.rgb,uSea);
+    }
     // Agua verde translúcida sobre los tejados, con reflejos que siguen la marea.
     vec2 inlet=vWPos.xz-uBay.xz;
     // Vetas de espuma en el canal. Se apagan al reunirse las dos orillas.
@@ -1018,7 +1066,7 @@ const foamMat=new THREE.ShaderMaterial({
       float froth=(edge+crest*0.72)*(0.35+data.b*0.65);
       vec3 tint=mix(vec3(0.02,0.72,0.64),vec3(0.91,1.0,0.97),min(froth,1.0));
       float alpha=shallows*(0.18+0.58*froth);
-      if(data.a>0.){
+      if(data.a>0.&&sea>0.){
         vec2 p=coord*grid;
         float noise=sin(p.x*4.+time)*sin(p.y*6.-time)*.38+data.b;
         float line=sin(data.a*16.-time*1.7+noise*2.);
@@ -1026,7 +1074,15 @@ const foamMat=new THREE.ShaderMaterial({
         tint=mix(vec3(.025,.59,.53),vec3(.95,1.,.89),clamp(spray+froth*.65,0.,1.));
         alpha=max(alpha,.32*data.a+.58*spray);
       }
-      gl_FragColor=vec4(tint,sea*alpha);
+      // El abrazo de Ondria: una orla turquesa sigue la costa anterior a la rotura.
+      if(sea<1.){
+        float deep=tide+8.-40.*data.r;
+        float lace=sin(deep*4.6+time*1.45+data.b*5.);
+        float light=(1.-smoothstep(.1,5.1,deep))*(.56+.42*smoothstep(.28,.94,lace));
+        tint=mix(vec3(.025,.72,.73)+vec3(.53,.33,.22)*smoothstep(.61,1.,light),tint,sea);
+        alpha=mix(light,alpha,sea);
+      }
+      gl_FragColor=vec4(tint,alpha);
       #include <colorspace_fragment>
     }`
 });
@@ -2129,6 +2185,235 @@ const ridgeTrail=[[-25,-51],[-21,-51],[-18,-53],[-12,-54],[-9,-55],[-6,-54],[-1,
   const rim=new THREE.Mesh(shore.build(),solid);
   rim.position.copy(lake.position);
   scene.add(lake,rim);
+}
+
+/* Kor dormido. Las placas se hunden siguiendo el mismo frente que separa
+   el relieve. Todo el tallado comparte una malla y las vetas otra. */
+const titan=new THREE.Group();
+titan.visible=false;scene.add(titan);
+{
+  const rock=parts(),veins=parts();
+  const dark='#202538',base='#35455b',slate='#566980',silver='#8796a1',pale='#aab2b0',
+    brass='#bc7940',gold='#f2bb63',ember='#ff8639',sea='#50e7ef';
+  // Polígonos con bisel. El centro más alto permite tallar facetas asimétricas.
+  function plate(poly,h,cap=slate,edge=base,rise=1,depth=5){
+    const n=poly.length,cx=poly.reduce((v,p)=>v+p[0],0)/n,cz=poly.reduce((v,p)=>v+p[1],0)/n;
+    const ring=(k,y)=>poly.map(([x,z,dy=0])=>[cx+(x-cx)*k,h+y+dy,cz+(z-cz)*k]);
+    const low=ring(1,-depth),lip=ring(1,-.54),top=ring(.87,0);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      rock.face(dark,low[i],low[j],lip[j],lip[i]);
+      rock.face(edge,lip[i],lip[j],top[j],top[i]);
+      rock.face(cap,top[i],top[j],[cx,h+rise,cz]);
+    }
+  }
+  const wire=(mesh,c,w,...pts)=>{
+    for(let i=1;i<pts.length;i++)mesh.beam(c,pts[i-1],pts[i],w);
+  };
+  function gem(x,y,z,r,c){
+    const cuts=c===sea?['#b9ffff',sea,'#0d88ad','#15b4c1']:['#fff5a3',ember,'#c3451b','#f2691d'];
+    const ring=[[x,y,z-1.22*r],[x+.73*r,y,z],[x,y,z+1.22*r],[x-.73*r,y,z]];
+    for(let i=0;i<4;i++){
+      const a=ring[i],b=ring[(i+1)%4];
+      veins.face(cuts[i],a,b,[x-.13*r,y+.79*r,z+.14*r]);
+      rock.face(brass,b,a,[x,y-r,z]);
+    }
+  }
+  function rim(x,y,z,r,w,c){
+    rock.add(c,new THREE.TorusGeometry(r,w,5,24).rotateX(Math.PI/2).translate(x,y,z));
+  }
+  // Un perfil transversal en cada articulación. Dedos, brazales y grebas
+  // se estrechan hacia el extremo y dejan una junta de sombra entre placas.
+  function armor(a,b,w,w2,y,y2,c,trim=false){
+    const dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);
+    const p=(t,k,h)=>[a[0]+dx*t-dz*k/d,y+(y2-y)*t+h,a[1]+dz*t+dx*k/d];
+    const profile=[[-1.07,-8],[-1,-2.7],[-.72,-.63],[-.2,.15],[.42,0],[.84,-1.3],[1,-3.4],[1.1,-8]];
+    const section=(t,f,h)=>profile.map(([k,l])=>p(t,k*(w+(w2-w)*t)*f,h+l));
+    const sections=[section(0,.79,-.92),section(.13,1,0),section(.78,.97,0),section(1,.81,-1.2)];
+    const colors=[dark,base,c,c,slate,base,dark];
+    for(let j=0;j<3;j++)for(let i=0;i<7;i++){
+      const u=sections[j],v=sections[j+1];
+      rock.face(j===2&&trim?brass:colors[i],u[i],u[i+1],v[i+1],v[i]);
+    }
+    for(const row of [sections[0],sections[3]])for(let i=1;i<7;i++)rock.face(base,row[0],row[i],row[i+1]);
+    if(trim){
+      for(const k of [-1,1]){
+        wire(rock,brass,.38,p(.15,w*.5*k,-.28),p(.56,w2*.49*k,-.06),p(.77,w2*.12*k,.18));
+        wire(veins,sea,.21,p(.26,w*.35*k,.1),p(.48,w2*.35*k,.18));
+      }
+      const band=section(.78,.98,.12);
+      wire(rock,gold,.32,...band.slice(1,7));
+      wire(veins,sea,.22,p(.16,0,.25),p(.69,0,.25));
+    }
+  }
+  const along=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  for(const {side:s,shoulder,elbow,hand,fingers,hip,knee,heel,foot} of titanLimbs){
+    const mirror=pts=>pts.map(([x,z,h])=>[s*x,z,h]);
+    armor(shoulder,elbow,9.7,7.9,11.8,8.4,slate);
+    armor(elbow,hand,9,6,9.6,7.3,silver,true);
+    for(const [a,b] of fingers){
+      const joint=along(a,b,.55);
+      armor(a,joint,3.15,2.65,6.15,5.2,slate);
+      armor(joint,b,2.78,1.92,5.38,3.8,silver);
+    }
+    const [hx,hz]=hand;
+    plate(mirror([[58,hz-6],[69,hz-11],[78,hz-8],[81,hz],[76,hz+9],[68,hz+10],[59,hz+6]]),6.55,slate,silver,.87);
+    for(const [root,tip] of fingers){
+      const [x,z]=along(root,tip,.18);
+      wire(rock,brass,.45,[hx,7.2,hz],[root[0],6.9,root[1]],[x,6.07,z]);
+    }
+    rim(hx,7.45,hz,5,.34,brass);rim(hx,7.6,hz,3.8,.16,gold);
+    gem(hx,7.75,hz,2.5,sea);
+    armor(hip,knee,10.3,8.7,9.8,8.7,slate,true);
+    armor(knee,heel,8.5,6.5,8.2,7.1,slate,true);
+    armor(heel,foot,7.6,8,7.3,6.1,silver);
+    plate(mirror([[10,67],[17,64],[23,67],[25,73],[14,75]]),7.2,slate,brass,1.1);
+    for(let i=0;i<5;i++){
+      const x=14.8+i*3.05;
+      armor([s*x,75],[s*(x+2),83-i*.87],1.92,1.48,5.7,3.9,slate);
+    }
+    plate(mirror([[8,47],[14,42],[22,46],[21,52],[15,57],[9,53]]),9.1,silver,brass,2.25);
+    plate(mirror([[10,48],[14,45],[20,48],[15,54]]),10.65,base,gold,1);
+    gem(s*14.8,11.9,49,1.24,sea);
+    // Hombreras y costillas rodean el núcleo sin cruzar las coladas.
+    plate(mirror([[16,-27],[24,-35],[33,-34],[42,-26],[39,-15],[29,-10],[21,-15]]),10.6,slate,silver,3.7,8);
+    plate(mirror([[19,-26],[26,-33],[34,-30],[39,-24],[31,-15],[23,-18]]),13,silver,brass,2.9);
+    wire(rock,gold,.69,[s*21,13.5,-24],[s*30,14.82,-18],[s*38,13.38,-24]);
+    for(let i=0;i<3;i++){
+      const z=-12+i*7.4,w=31-i*3;
+      plate(mirror([[12,z+3],[w-4,z-3],[w,z],[w-3,z+5],[11,z+11]]),8.65-i*.4,slate,silver,1.5);
+      wire(veins,ember,.32,[s*12,8.2-i*.4,z+10.9],[s*(w-3),8.2-i*.4,z+5]);
+    }
+    plate(mirror([[2,-27],[15,-32],[23,-22],[12,-17],[6,-20]]),11,slate,silver,2.35);
+    wire(rock,brass,.81,[s*5,11.25,-20],[s*13,11.75,-17.8],[s*22,11.4,-22]);
+    wire(veins,ember,.51,[s*4,14,-14],[s*12,11.6,-17.6],[s*21,11.5,-21.4]);
+  }
+  for(let i=0;i<4;i++){
+    const z=9+i*6.6,w=17+i*.84;
+    plate([[-w,z-2],[-4,z+1],[0,z+3],[4,z+1],[w,z-2],[w-2,z+4],[0,z+10],[-w+2,z+4]],8.8-i*.35,slate,base,1.68);
+    for(const s of [-1,1])wire(rock,i===3?gold:brass,.54,[0,8.96-i*.35,z+9.65],[s*(w-2),8.94-i*.35,z+3.8]);
+  }
+  plate([[-4,22],[0,16],[4,22],[0,29]],10.8,dark,gold,.92);
+  gem(0,11.9,22,3,ember);
+  // Máscara del durmiente, inclinada hacia el pecho. Dos cuencas en las
+  // sienes, de las que sólo la occidental permanece en la Corona Rota.
+  for(const s of [-1,1]){
+    const side=pts=>pts.map(([x,z,h])=>[s*x,z,h]);
+    rim(s*14,11.96,-61,5.24,.51,brass);
+    rim(s*14,12.2,-61,4.78,.17,gold);
+    if(s>0){
+      rock.column('#193552',14,10.7,-61,5,5,1.22,24);
+      gem(14,11.84,-61,2.7,sea);
+    }
+    plate(side([[8,-61],[16,-56],[17,-48],[9,-38],[4,-43]]),12.2,base,slate,2,10);
+    for(let j=0;j<3;j++){
+      const x=10+j*2.8,z=-40-j*2.8;
+      plate(side([[x-2,-56],[x+2,-54],[x+2,z-4],[x-2,z,-3]]),13.6-j*.66,slate,brass,1,9);
+    }
+    for(let j=1;j<=3;j++){
+      const x=j*5.9,z=-80+j*2.8;
+      plate(side([[x-4,-66],[x+1,z,6-j],[x+4,-68],[x,-63]]),14.7-j,slate,brass,2,21);
+    }
+  }
+  // Frente, sienes, pómulos y mentón.
+  const profile=[[-66,7,17],[-60,10.6,19],[-55,11.2,17.6],[-51,10.8,16.6],[-45,9,14],[-41,6,12.4],[-39,3.7,11]];
+  for(const s of [-1,1]){
+    const point=(j,k)=>{
+      const [z,w,h]=profile[j];
+      return [s*w*[0,.63,1,1.02][k],h-[0,.85,4.35,11][k],z];
+    };
+    for(let j=0;j<profile.length-1;j++)for(let k=0;k<3;k++){
+      rock.face([silver,slate,base][k],point(j,k),point(j,k+1),point(j+1,k+1),point(j+1,k));
+    }
+    const p=(x,y,z)=>[s*x,y,z];
+    rock.face(pale,p(.5,19.5,-57.1),p(8.6,18.4,-59),p(10.3,16.45,-56.5),p(2,18.8,-55.2));
+    rock.face(base,p(2,18.8,-55.2),p(10.3,16.45,-56.5),p(8.4,16.1,-52.6),p(1.5,17.2,-52));
+    rock.face(pale,p(2,16.92,-51.9),p(8.6,16.6,-53),p(9,13.42,-48),p(4,14.98,-46));
+    wire(rock,dark,1.12,p(1.6,17.82,-53.56),p(5,17.53,-53.16),p(9,16.71,-54.6));
+    wire(veins,gold,.3,p(1.7,18.35,-53.45),p(5,18.1,-53),p(8.8,17.3,-54.4));
+    rock.face(silver,p(0,20,-57),p(0,20.51,-49.3),p(2.45,17,-48.9),p(1.35,18.1,-54.3));
+    rock.face(base,p(0,20.51,-49.3),p(2.45,17,-48.9),p(0,16.3,-48));
+    wire(rock,dark,.52,p(0,15.34,-45.5),p(3.68,14.98,-45.36));
+    for(let j=0;j<3;j++){
+      const x=1.55+j*2.75;
+      plate([[s*(x-1.7),-44+j*.15],[s*(x+1.7),-46],[s*(x+1.45),-39,-1],[s*x,-33-j*2,-4]],
+        13.69-j*.5,slate,base,.8,8);
+    }
+  }
+  plate([[-4,-64],[0,-82,5],[4,-64],[0,-58]],19,base,brass,2.6,18);
+  plate([[-10,-64],[0,-60],[10,-64],[8,-59],[0,-56],[-8,-59]],19.36,brass,gold,.87,5);
+  gem(0,20.6,-60.7,3.2,sea);
+  // Basalto erosionado en el nacimiento de las placas y en la línea de agua.
+  function crag(x,y,z,r,h){
+    const a=hash(x,z);
+    rock.add(a<.5?base:slate,new THREE.CylinderGeometry(.62*r,r,h,6)
+      .rotateZ((a-.5)*.32).rotateY(6.28*a).translate(x,y,z));
+  }
+  for(let i=0;i<N;i++){
+    if(hW[i]<.1||hW[i]>1.8||hash(i,431)>.58)continue;
+    const x=pos.getX(i),z=pos.getZ(i);
+    if(Math.abs(x)>77||z>70)continue;
+    const r=.63+hash(x,z)*1.5;
+    crag(x,.23,z,r,2.8*r);
+  }
+  for(const s of [-1,1]){
+    for(let i=0;i<62;i++){
+      const a=.4+hash(i,s)*2.4,r=7.6+hash(i,34)*4.1;
+      const x=s*Math.sin(a)*r,z=-7+Math.cos(a)*r;
+      if(flowAt(x,z)>.32)continue;
+      crag(x,land(x,z,true)[0]-.23,z,.57+hash(i,28)*1.03,1.3+hash(i,348)*4.6);
+    }
+    for(let i=0;i<16;i++){
+      const x=s*(20+hash(i,43)*16),z=-30-hash(i,53)*5;
+      crag(x,7,z,1+hash(i,85)*2.2,8+hash(i,79)*10);
+    }
+    // Repetir el sello de las palmas en los hombros.
+    const x=29*s;
+    rim(x,15.7,-25,4.1,.38,brass);
+    rock.column(dark,x,15.11,-25,3.86,4.5,1.22,12);
+    rim(x,15.83,-25,3.24,.18,gold);
+    gem(x,16.14,-25,2.08,ember);
+    for(const z of [12,18.6,25.2]){
+      const y=10.48-(z-12)*.054;
+      wire(rock,brass,.49,[s*5.3,y,z+1.6],[s*9.4,y-.2,z-.48],[s*14.5,y-1.4,z-2.64]);
+    }
+    wire(rock,gold,.36,[s*5.6,17.01,-50.82],[s*6.7,15.53,-48.81],[s*6.2,14.22,-46.81]);
+    wire(veins,sea,.27,[s*6.1,16.81,-51.34],[s*7.4,15.51,-49.06]);
+    wire(rock,gold,.47,[s*.65,19.85,-65],[s*.31,24.2,-80]);
+  }
+  for(const [model,lit] of [[rock,false],[veins,true]]){
+    const mat=lit?luminous.clone():solid.clone();
+    mat.onBeforeCompile=sh=>{
+      Object.assign(sh.uniforms,{uEra,uFront,uBeat,beatAge});
+      if(!lit){
+        // Vetado de pizarra y pequeños filones de cobre en las caras de roca.
+        sh.fragmentShader='varying vec3 basaltPos;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec3 q=basaltPos;
+          float grain=sin(q.z*2.7+q.y*5.+sin(q.x*2.))*.5+cos(q.x*1.3-q.z*1.82)*.5;
+          float seam=sin(q.x*.7+q.z*.56+q.y*1.2+.43*grain+1.5*sin(q.z*.75));
+          float quartz=(1.-smoothstep(.0,.11,abs(seam)))*smoothstep(.1,.7,grain);
+          diffuseColor.rgb*=.88+.23*grain+.14*seam;
+          diffuseColor.rgb+=vec3(.19,.107,.047)*quartz;
+        `);
+      }
+      sh.vertexShader=riftWave+`
+        varying vec3 basaltPos;
+        uniform float uEra,beatAge,uBeat;
+        uniform vec2 uFront;
+      `+sh.vertexShader.replace('#include <begin_vertex>',`
+        vec3 transformed=position;
+        basaltPos=position;
+        float delay=waveDelay(position.xz);
+        float age=uFront.x-delay;
+        float split=mix(uEra,smoothstep(.02,.72,age),uFront.y);
+        transformed.y-=split*43.;
+        transformed.y+=3.4*smoothstep(-.1,.14,age)*(1.-smoothstep(.14,.52,age))*uFront.y;
+        ${lit?'vColor.rgb*=.78+.4*uBeat+1.6*(1.-smoothstep(.0,.21,abs(beatAge-delay*.51)));':''}
+      `);
+    };
+    titan.add(new THREE.Mesh(model.build(),mat));
+  }
 }
 
 /* Observatorio de las Cadenas. Una esfera armilar gira entre los dos
@@ -3669,7 +3954,7 @@ let nimU=0,nimGoal=null;
 const LB=[];
 const mk=(txt,kind,p,eras,fn)=>{const b=document.createElement('button');b.className='lbl'+(kind==='reg'?' reg':'');b.textContent=txt;b.addEventListener('click',fn);$('#labels').append(b);const o={el:b,pos:p,eras,kind};LB.push(o);return o};
 REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>openReg(r.id))});
-mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
+mk('Kor, el titán entero','reg',new THREE.Vector3(0,26,-83),[0],()=>openEra());
 PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
 const heartPlaces=PL.filter(p=>p.r==='corazon').map(p=>p.lb);
 const flatsPlaces=PL.filter(p=>p.r==='salinas').map(p=>p.lb);
@@ -3719,6 +4004,7 @@ function focusPlace(p,dist){
     nudillo:{height:1.28,span:17,az:-2.76,elev:.56},
     faro:{height:6.2,span:20,az:1.12,elev:.32}
   }[p.id];
+  if(era===0&&view&&p.e.includes(era))return fly(p.x,y+view.height,p.z,Math.max(18,view.span*1.45*titanZoom),1.7,view.az,view.elev);
   if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
   const labelSpace=p.r==='corazon'||p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'?36:0;
   fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,labelSpace);
@@ -3825,7 +4111,7 @@ const onShortChange=e=>{setPanelCollapsed(e.matches);resize()};
 if(shortMQ.addEventListener)shortMQ.addEventListener('change',onShortChange);else shortMQ.addListener(onShortChange);
 if(isShort())setPanelCollapsed(true);
 $('#bt-tour').addEventListener('click',()=>stop(0));
-$('#bt-home').addEventListener('click',()=>{home();nimGoal=null;fly(0,0,4,ovD())});
+$('#bt-home').addEventListener('click',()=>{home();nimGoal=null;if(era===0)frameTitan();else fly(0,0,4,ovD())});
 addEventListener('keydown',e=>{
   if(e.key==='Escape'){home();nimGoal=null}
   else if(e.target===musicLevel&&e.key.startsWith('Arrow'))return;
@@ -3879,7 +4165,6 @@ renderer.domElement.setAttribute('role','img');
 renderer.domElement.setAttribute('aria-label','Mapa 3D del archipiélago de Vael\'mar. Los mismos lugares están en la ficha de la derecha.');
 
 /* ---------- Eras ---------- */
-let era=3,tr=null;
 $('#eb').innerHTML=ERAS.map((e,i)=>`<button data-era="${i}" aria-pressed="false"><b>${e.n}</b><small>${e.d}</small></button>`).join('');
 $('#eb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setEra(+b.dataset.era,true)});
 function setEra(i,fromUser){
@@ -3903,8 +4188,9 @@ function setEra(i,fromUser){
     openEra();
     // Dejar las eras accesibles en horizontal y el cielo libre en vertical.
     const compact=isShort()||stage.clientWidth<=760;
-    if((isShort()&&i<=2)||(compact&&(tr?.rift||tr?.birth||tr?.tide)))setPanelCollapsed(true);
-    fly(0,0,4,ovD(),tr?.rift||tr?.tide ? .8 : 1.7);
+    if((isShort()&&i<=2)||(compact&&(i===0||tr?.rift||tr?.birth||tr?.tide)))setPanelCollapsed(true);
+    if(i===0)frameTitan();
+    else fly(0,0,4,ovD(),tr?.rift||tr?.tide ? .8 : 1.7);
     if(tr?.birth||tr?.tide){tr.follow=true;tr.az=controls.getAzimuthalAngle()}
   }
 }
@@ -4099,11 +4385,26 @@ function refreshProbe(){
 }
 refreshProbe();
 const v=new THREE.Vector3(),_im=new THREE.Matrix4(),_is=new THREE.Vector3(),_q2=new THREE.Quaternion(),_e2=new THREE.Euler(),_ip=new THREE.Vector3();let bt=0,flash=0,last=performance.now();
+// La corona y los pies quedan entre el título y la línea de tiempo.
+// En vertical ampliamos el campo de visión para incluir ambas manos.
+function frameTitan(){
+  frameMap();
+  fly(0,4,6,225,1.7,0,1.04);
+}
 function frameMap(){
   timeline.classList.toggle('compact',isShort());
   const w=stage.clientWidth,h=stage.clientHeight;
   /* en horizontal las barras de arriba y abajo son simétricas: no hace falta descentrar */
-  if(isShort())camera.setViewOffset(w,h,0,0,w,h);
+  if(era===0){
+    const header=$('#top'),short=isShort(),narrow=w<=760&&!short;
+    const right=short||narrow?w:$('#panel').offsetLeft;
+    const top=short||narrow?header.offsetTop+header.offsetHeight:0;
+    const bottom=short?h-60:timeline.offsetTop;
+    const span=Math.min(right/236,Math.max(130,bottom-top-24)/174);
+    const cx=right/2+(short||narrow?0:Math.min(right*.074,Math.max(0,header.offsetWidth+span*48-right/2)));
+    titanZoom=span*225*2*Math.tan(camera.fov*D/2)/h;
+    camera.setViewOffset(w,h,w/2-cx,(h-top-bottom)/2,w,h);
+  }else if(isShort())camera.setViewOffset(w,h,0,0,w,h);
   else if(w>760)camera.setViewOffset(w,h,Math.round($('#panel').offsetWidth/2),0,w,h);
   else camera.setViewOffset(w,h,0,document.body.classList.contains('pmin')?0:Math.round(h*.17),w,h);
   camera.updateProjectionMatrix()}
@@ -4237,9 +4538,10 @@ renderer.setAnimationLoop(()=>{
   const wide=tide>=0 ? ss(0,1.7,tide)*(1-ss(14.3,15,tide))
     : birth>=0 ? ss(0,1.7,birth)*(1-ss(8.7,10,birth))
     : ss(-impactAt,-.52,impact)*(1-ss(1.95,riftDuration-impactAt,impact));
-  const zoom=1-wide*Math.max(0,1-camera.aspect*1.05);
+  const zoom=era===0 ? 1+(titanZoom-1)*(1-uEra.value)
+    : 1-wide*Math.max(0,1-camera.aspect*1.05);
   if(camera.zoom!==zoom){
-    camera.zoom=Math.min(zoom,camera.zoom+dt*2);
+    camera.zoom=reduce?zoom:Math.min(zoom,camera.zoom+dt*2);
     camera.updateProjectionMatrix();
   }
   lightning.visible=strikeGlow.visible=impact>-.82&&impact<.05;
@@ -4278,7 +4580,7 @@ renderer.setAnimationLoop(()=>{
       const a=Math.random()*Math.PI*2,el=.32+Math.random()*.5;
       ssP.set(Math.cos(a)*Math.cos(el),Math.sin(el),Math.sin(a)*Math.cos(el)).multiplyScalar(780);
       ssD.set(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).cross(ssP).normalize()}}
-  /* el agua se apaga en la era 0: antes de las lágrimas de Ondria no hay mar */
+  /* Durante El Abrazo el mar de Ondria es más oscuro. */
   const wl=.34+.66*uEra.value;
   water.material.color.setScalar(wl);
   birthLight(birth,dt,tt);
@@ -4318,12 +4620,14 @@ renderer.setAnimationLoop(()=>{
   // Al acercarnos, el marcador de Nimae deja ver las casas y el altar.
   if(nimae.visible)nimae.scale.setScalar(THREE.MathUtils.clamp(camera.position.distanceTo(nimae.position)/96,.28,1));
   if(tide>=0)placeEclipse(tide);
+  titan.visible=uEra.value<1||uFront.value.y>0;
   if(updateProbe)refreshProbe();
   renderer.render(scene,camera);
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
   spireLabel.pos.y=9+towerDepth+tower.position.y;
-  const closeRegion=controls.target.distanceToSquared(heartTarget)<33*33&&camera.position.distanceTo(heartTarget)<(w<=760?288:201)?heartLabel:
+  const closeRegion=era===0?null:
+    controls.target.distanceToSquared(heartTarget)<33*33&&camera.position.distanceTo(heartTarget)<(w<=760?288:201)?heartLabel:
     controls.target.distanceToSquared(flatsLabel.pos)<36*36?flatsLabel:
     controls.target.distanceToSquared(crownLabel.pos)<37*37?crownLabel:
     controls.target.distanceToSquared(bayLabel.pos)<32*32?bayLabel:
@@ -4369,7 +4673,7 @@ window.__vael=true;
 /* Medición para consola: __vaelStats() tras un par de frames deja ver el coste real. */
 window.__vaelStats=()=>({llamadas:renderer.info.render.calls,triangulos:renderer.info.render.triangles,materiales:MC.size,geometrias:renderer.info.memory.geometries,texturas:renderer.info.memory.textures,dpr:+renderer.getPixelRatio().toFixed(2),calidad:QL?'baja':'alta',ms:+qema.toFixed(1)});
 /* Entrada: la cámara baja desde lo alto mientras aparecen los paneles, una sola vez */
-if(!reduce){const d=ovD()*1.55;camera.position.set(Math.sin(.7)*.74*d,.67*d,4+Math.cos(.7)*.74*d);setTimeout(()=>{if(!tr&&!fl&&!userMoved)fly(0,0,4,ovD(),4.2,0)},500)}
+if(!reduce){const d=ovD()*1.55;camera.position.set(Math.sin(.7)*.74*d,.67*d,4+Math.cos(.7)*.74*d);setTimeout(()=>{if(era===3&&!tr&&!fl&&!userMoved)fly(0,0,4,ovD(),4.2,0)},500)}
 let userMoved=false;controls.addEventListener('start',()=>{userMoved=true});
 requestAnimationFrame(()=>{$('#load').classList.add('off');document.body.classList.add('ready')});
 }
