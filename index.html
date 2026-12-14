@@ -344,7 +344,7 @@ const PL=[
  {id:'puerta',n:'La Puerta de Sareth',r:'salinas',x:-6,z:50,e:[1,2,3],lift:11.6,l:'Dos columnas de sal en medio del desierto. Para pasar entre ellas hay que entregar un recuerdo; Sareth elige cuál, nunca el viajero.'},
  {id:'camino',n:'El Camino de los que Olvidan',r:'salinas',x:7,z:56,e:[2,3],lift:.45,l:'Los Peregrinos de Sal cruzan la Puerta de Sareth para olvidar una pena. Vuelven en paz, aunque a veces ya no recuerdan su propio nombre.'},
  {id:'espejo',n:'El Espejo Blanco',r:'salinas',x:25,z:54,e:[1,2,3],lift:5.8,l:'Un lago seco tan liso que refleja el cielo. Los muertos que caminan hacia el sur llegan hasta aquí y se disuelven en su reflejo.'},
- {id:'islote',n:'El Islote del Llanto',r:'mar',x:38,z:32,e:[1,2,3],lift:4,l:'Una roca solitaria en medio del mar interior. Dicen que es el lugar donde cayó la última lágrima de Ondria.'}
+ {id:'islote',n:'El Islote del Llanto',r:'mar',x:38,z:32,e:[1,2,3],lift:7.8,l:'Una roca solitaria en medio del mar interior. Dicen que es el lugar donde cayó la última lágrima de Ondria.'}
 ];
 const ERAS=[
  {n:'El Abrazo',d:'Sin tiempo',t:'Kor está entero y Ondria lo abraza. Todavía no hay islas, ni bosque, ni sal, ni humanos.'},
@@ -438,6 +438,7 @@ for(const side of [-1,1]){
 const ell=(x,z,s)=>{let dx=x-s.cx,dz=z-s.cz;if(s.rot){const c=Math.cos(s.rot),n=Math.sin(s.rot),a=dx*c+dz*n;dz=-dx*n+dz*c;dx=a}return (dx/s.rx)**2+(dz/s.rz)**2};
 const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz);t=Math.max(0,Math.min(1,t));return Math.hypot(x-ax-vx*t,z-az-vz*t)};
 const eyeSite=PL.find(p=>p.id==='ojo'),lakeY=11.35;
+const isletSite=PL.find(p=>p.id==='islote');
 const mirrorSite=PL.find(p=>p.id==='espejo'),mirrorY=.91;
 const channelX=z=>14+.35*(z+58);
 /* El Corazón de Kor. Cada colada comparte su cauce con el relieve, el
@@ -522,7 +523,7 @@ function land(x,z,whole){
         top=mirrorY-.19+ss(6.95,8.34,d)*(.24+n2*.37);
         edge=.16;break;
       }
-      case'islote':top=1.4+3*t;edge=.3;break;
+      case'islote':top=1.3+.75*t;edge=.3;break;
       default:top=2+n2*2.2;edge=.3;
     }
     const h=-7+(top+7)*ss(0,edge,t);
@@ -943,6 +944,19 @@ waterMat.onBeforeCompile=sh=>{
       swell+=.51*sin(dot(seaPoint,vec2(.17,.33))-uTime*.71);
       vec3 ocean=vec3(.006,.067,.106)+vec3(.002,.007,.009)*swell;
       diffuseColor.rgb=mix(ocean,diffuseColor.rgb,uSea);
+    }
+    // Los bajos del Islote del Llanto siguen el nivel del mar.
+    vec2 shoal=vWPos.xz-vec2(${isletSite.x}.0,${isletSite.z}.0);
+    float radius=length(shoal*vec2(1.,1.23));
+    if(radius<8. && uSea>0.){
+      vec2 drift=texture2D(normalMap,shoal*.14+uTime*.022).rg-.5;
+      float r=radius+drift.x*.55+drift.y*.39;
+      float surge=smoothstep(.76,1.,sin(r*8.-uTime*2.2+drift.x*3.));
+      float spray=length(shoal-vec2(0.,3.98)+drift*.58);
+      float mist=1.-smoothstep(.22,1.29,spray);
+      float shelf=uSea*(1.-smoothstep(4.2,7.95,radius));
+      totalEmissiveRadiance+=shelf*(vec3(.006,.22,.19)+vec3(.29,.64,.69)*
+        (surge*max(.0,.45+drift.y)+mist*(1.+drift.x)));
     }
     // Agua verde translúcida sobre los tejados, con reflejos que siguen la marea.
     vec2 inlet=vWPos.xz-uBay.xz;
@@ -1961,6 +1975,248 @@ let flame,templeEmbers,templeSite;
   g.add(at(templeLight,0,3.08,altarZ+.45),at(glow('#ff8235',5,.58),0,2.9,altarZ));
   g.position.set(x,gy(x,z),z);g.rotation.y=.5;
   templeSite=found(g,6.8,{target:flame.getWorldPosition(new THREE.Vector3())});
+}
+
+/* Islote del Llanto. La roca se curva como una ola sobre la última lágrima
+   de Ondria. El agua tiene salida al mar a ambos lados del risco. */
+const islet=new THREE.Group();
+let isletRock,ondriaTear,animateIslet;
+{
+  const rock=parts(),light=parts(),poolY=2.68;
+  const polar=(a,r,y)=>[Math.sin(a)*r,y,.81*Math.cos(a)*r];
+  const stone=['#344960','#476078','#56758a','#80969e','#a3b0aa'];
+  const moss=['#176662','#28876d','#64aa68','#a2c86d'];
+  function crag(c,x,y,z,w,h,d,tilt=0){
+    const shape=w<.5||QL?new THREE.IcosahedronGeometry(1):new THREE.DodecahedronGeometry(1);
+    rock.add(c,shape.scale(w,h,d).rotateZ(tilt).translate(x,y,z));
+  }
+  function ledge(x,y,z,w,i){
+    crag(stone[1+i%3],x,y-.29*w,z,w,.53*w,.86*w);
+    for(let j=0;j<4;j++){
+      const dx=hash(i,j)-.5,dz=hash(j,i+3)-.5;
+      crag(moss[(j+i)%4],x+dx*w,y+.1*w,z+dz*w,w*.53,w*.21,w*.45);
+      if(j===1||i%3===0){
+        const p=[x+dx*w,y+.32*w,z+dz*w];
+        light.add(i%2?'#ffae90':'#ffe9ac',new THREE.OctahedronGeometry(.06).translate(...p));
+      }
+    }
+  }
+  // Estratos del acantilado, con las mismas grietas de la base a la cornisa.
+  let prev;
+  const strata=[[-3.4,4.75,0],[.62,4.26,1],[.85,4.09,2],[1.03,4.19,0],
+    [1.96,3.78,1],[2.14,3.94,2],[2.51,3.63,3],[2.58,3.42,2]];
+  strata.forEach(([y,r,k],j)=>{
+    const ring=Array.from({length:20},(_,i)=>polar(i*Math.PI/10,
+      r+.34*(hash(i,60)-.5)+.14*hash(i,j),y+.21*(hash(i,16)-.5)));
+    ring.forEach((p,i)=>{
+      const n=(i+1)%ring.length;
+      if(prev)rock.face(stone[k+(hash(i,71)>.65?1:0)],prev[i],prev[n],ring[n],p);
+      if(j===strata.length-1)rock.face('#426f72',p,ring[n],[0,2.54,0]);
+    });
+    prev=ring;
+  });
+  for(let i=0;i<34;i++){
+    const a=i*2.4,r=4.2+hash(i,61)*1.64,w=.18+.68*hash(i,62);
+    if(Math.cos(a)>.88||Math.cos(a-2.35)>.93)continue;
+    crag(stone[i%4],...polar(a,r,.14-w*.58),w*1.1,w*1.4,w,Math.sin(a)*.4);
+  }
+  for(let i=0;i<19;i++){
+    const a=i*.331,w=.54+hash(i,64)*.46;
+    if(Math.cos(a)>.92||Math.cos(a-2.35)>.96)continue;
+    ledge(...polar(a,3.03,2.58+.23*hash(i,36)),w,i);
+    crag(stone[i%3],...polar(a,3.62,1.15),w*.88,1.6,w*.92,Math.sin(a)*.13);
+  }
+
+  // Labio de la poza entre las salidas de agua.
+  for(let i=0;i<41;i++){
+    const a=i*2*Math.PI/41,w=.25+.2*hash(i,81);
+    if(Math.cos(a)>.91||Math.cos(a-2.35)>.97)continue;
+    crag(i%3?stone[3]:moss[1],...polar(a,2.53,2.6),w,.19,w*.77);
+  }
+
+  // Espolón erosionado. Cada sección se orienta según la tangente del arco.
+  const crest=[[-2.31,1.6,-.42,1.58],[-2.83,3.45,-.61,1.27],[-2.91,4.78,-.62,1.12],
+    [-2.54,6.22,-.51,1.01],[-1.48,7.47,-.46,.84],[-.14,8.06,-.34,.69],
+    [1.32,7.97,-.27,.51],[2.26,7.35,-.14,.36],[2.56,6.48,.04,.18],[2.4,6.03,.1,.015]];
+  prev=null;
+  crest.forEach(([x,y,z,r],i)=>{
+    const a=crest[i-1]||crest[i],b=crest[i+1]||crest[i];
+    const t=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    const ring=Array.from({length:10},(_,j)=>{
+      const u=j*Math.PI/5,s=r*(.91+.21*hash(i,j)),d=Math.cos(u)*s;
+      return [x-d*Math.sin(t),y+d*Math.cos(t),z+Math.sin(u)*s*1.22];
+    });
+    if(prev)ring.forEach((p,j)=>{
+      const n=(j+1)%ring.length,k=Math.round(1.7+1.6*Math.cos((j+.5)*Math.PI/5)+.67*hash(i,j));
+      rock.face(stone[k],prev[j],prev[n],ring[n],p);
+      // Una veta aflora a ambos lados de la cresta.
+      if((j===3||j===7)&&i>1){
+        const strand=(section,f)=>section[j].map((v,m)=>v+(section[n][m]-v)*f+(m===2?(j===3?.04:-.04):0));
+        light.face('#62d7d6',strand(prev,.1),strand(ring,.1),strand(ring,.18),strand(prev,.18));
+      }
+    });
+    prev=ring;
+    if(i>1&&i<8){
+      for(const j of [1,9]){
+        const [X,Y,Z]=ring[j];
+        crag(stone[i%2+2],X,Y,Z,.8*r,.38*r,.45*r,t);
+        if(i>2)ledge(X,Y+.22*r,Z,r*(.53+.36*hash(i,j)),30+i+j);
+      }
+    }
+    if(i>2&&i<7)ledge(...ring[0],r*1.05,30+i);
+  });
+  for(const [x,y,z,w,h,t] of [[2.86,3.18,-.48,.86,2.06,.23],[3.37,2.5,.47,.68,1.5,-.08],
+    [2.35,3.1,-1.08,.6,1.33,.36],[-3.51,3.4,.11,.65,1.8,-.25],[-2.76,3,.85,.7,1.17,.12]]){
+    crag('#527384',x,y,z,w,h,w,t);
+    ledge(x-Math.sin(t)*h*.8,y+h*.8,z,w*.7,Math.round(10*h));
+  }
+  // Hilos de musgo y pequeñas hojas en el borde húmedo.
+  for(const i of [3,4,5,6]){
+    const [x,y,z,r]=crest[i];
+    for(let j=0;j<5;j++){
+      const X=x+(j-2)*.16,Y=y+.77*r,Z=z+r*1.21,len=.37+hash(i,j)*r*1.34;
+      crag(moss[(i+j)%4],X,Y-.2,Z-.21,.24,.18,.25);
+      rock.beam(moss[j%3],[X,Y-.13,Z-.55],[X,Y-.38,Z],.045);
+      rock.beam(moss[j%3],[X,Y-.38,Z],[X-.07,Y-.38-len,Z+.05],.04);
+      for(let k=0;k<4;k++)rock.add(moss[(k+j)%4],new THREE.OctahedronGeometry(.094)
+        .scale(1,1.58,.48).rotateZ(k%2?.6:-.6).translate(X+(k%2?.03:-.09),Y-.38-len*k/4,Z+.05));
+    }
+  }
+  isletRock=new THREE.Mesh(rock.build(),solid);
+  islet.add(isletRock,new THREE.Mesh(light.build(),luminous));
+
+  // La caída termina justo al comenzar cada onda en la poza.
+  const period={value:2.4};
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(1,48).rotateX(-Math.PI/2).scale(2.58,1,2.09),
+    new THREE.ShaderMaterial({
+      uniforms:{time:uTime,period},
+      vertexShader:`
+        varying vec2 p;
+        void main(){
+          p=position.xz;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 p;
+        uniform float time,period;
+        void main(){
+          float t=fract(time/period),r=length(p),edge=length(p*vec2(.388,.478));
+          float wave=r-t*2.8+.024*sin(p.x*8.+time)*sin(p.y*6.-time);
+          float rings=exp(-abs(wave)*32.)+.48*exp(-abs(wave+.36)*31.);
+          vec3 c=mix(vec3(.004,.095,.23),vec3(.02,.73,.62),edge*edge);
+          c+=vec3(.18,.87,1.)*(.62*exp(-r*2.)+rings*(1.-t*t)+.27*pow(edge,16.));
+          gl_FragColor=vec4(c,1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+  islet.add(at(pool,0,poolY,0));
+
+  // El cauce se ensancha al caer y continúa por debajo de la bajamar.
+  const falls=[[0,1.22],[.26,.36],[-.31,.21],[2.35,.83]].map(([a,width])=>{
+    const path=[[2.42,poolY+.007],[3.47,poolY-.01],[3.95,2.57],[4.25,2.2],[4.61,1.27],[4.94,-.2],[5.21,-3.2]];
+    const sheet=new THREE.PlaneGeometry(1,1,1,path.length-1);
+    path.forEach(([r,y],j)=>{
+      for(let i=0;i<2;i++){
+        const u=(i-.5)*width*(1+j*.039);
+        sheet.attributes.position.setXYZ(j*2+i,...polar(a+u/r,r,y));
+        sheet.attributes.uv.setXY(j*2+i,i,(r-y)*.5);
+      }
+    });
+    return sheet;
+  });
+  islet.add(new THREE.Mesh(mergeGeo(falls),new THREE.ShaderMaterial({
+    uniforms:{time:uTime,tide:foamMat.uniforms.tide},side:THREE.DoubleSide,
+    vertexShader:`
+      varying vec2 p;
+      varying float level;
+      uniform float tide;
+      void main(){
+        level=(modelMatrix*vec4(position,1.)).y-tide;
+        p=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 p;
+      uniform float time;
+      varying float level;
+      void main(){
+        if(level<-.04)discard;
+        float v=p.y-time*1.56,u=p.x+.014*sin(v*3.+p.x*13.);
+        float flow=sin(u*27.+sin(v*6.))+sin(u*57.+v*2.)+.7*cos(u*18.-v*8.);
+        float froth=1.-smoothstep(.02,.43,level+flow*.067);
+        float foam=.84*smoothstep(1.,2.6,flow)+.6*smoothstep(.41,.5,abs(u-.5));
+        vec3 c=mix(vec3(.015,.47,.54),vec3(.94,1.,1.),min(1.,foam+froth+.24*exp(-abs(p.y-.6)*6.)));
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`
+  })));
+
+  // Salpicaduras en las dos desembocaduras, ancladas a la marea.
+  const spray=parts();
+  for(const a of [0,2.35]){
+    for(let i=0;i<(QL?18:30);i++){
+      const u=a+(hash(i,76)-.5)*(a===0?.56:.25),r=4.92+hash(i,53)*.56;
+      const s=.045+.1*hash(i,78);
+      spray.add(i%2?'#91ede8':'#f1ffff',new THREE.OctahedronGeometry(s)
+        .scale(1.35,.83,1.1).translate(...polar(u,r,.024)));
+      const h=hash(i,79);
+      spray.add('#d5ffff',new THREE.OctahedronGeometry(.021+h*.026)
+        .scale(1,1.6,1).translate(...polar(u,r,.1+.47*hash(i,67))));
+    }
+  }
+  const splash=new THREE.Mesh(spray.build(),luminous);
+  islet.add(splash);
+
+  // Vidrio de agua. El brillo del borde sigue la cámara al rodear el islote.
+  const outline=[[0,-1.04],[.49,-.92],[.78,-.62],[.89,-.26],[.85,.08],[.68,.44],[.3,.98],[.1,1.42],[0,1.85]];
+  ondriaTear=new THREE.Mesh(new THREE.LatheGeometry(outline.map(p=>new THREE.Vector2(...p)),QL?16:28),
+    new THREE.ShaderMaterial({
+      vertexShader:`
+        varying vec3 n,eye;
+        void main(){
+          n=normalMatrix*normal;
+          eye=-(modelViewMatrix*vec4(position,1.)).xyz;
+          gl_Position=projectionMatrix*vec4(-eye,1.);
+        }`,
+      fragmentShader:`
+        varying vec3 n,eye;
+        void main(){
+          vec3 N=normalize(n);
+          float rim=pow(1.-clamp(dot(N,normalize(eye)),0.,1.),2.);
+          float glint=max(0.,dot(N,normalize(vec3(-.5,.44,.72))));
+          vec3 c=mix(vec3(.004,.067,.42),vec3(.045,.94,1.),smoothstep(-.24,.72,abs(N.y+.12)));
+          c+=vec3(.21,.79,1.)*smoothstep(-.02,.8,-N.y);
+          c+=vec3(.87,1.,1.)*(rim*1.42+pow(glint,48.)+smoothstep(.968,.978,glint));
+          gl_FragColor=vec4(c,1.);
+          #include <colorspace_fragment>
+        }`
+    }));
+  const halo=glow('#36edff',5.9,.52),spiral=parts();
+  const arc=Array.from({length:48},(_,i)=>{
+    const u=i/47,a=u*Math.PI*3.4,r=.53+.97*Math.sin(u*Math.PI);
+    return new THREE.Vector3(r*Math.sin(a),-1.42+2.78*u,r*Math.cos(a));
+  });
+  spiral.add('#adffff',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc),56,.017,4));
+  for(let i=0;i<34;i++){
+    const p=arc[i%2?i:i+11],s=.019+.039*hash(i,25);
+    spiral.add(i%4?'#ceffff':'#ffe79f',new THREE.OctahedronGeometry(s)
+      .scale(1,1.72,1).translate(p.x*1.23,p.y+.49*hash(i,17),p.z*1.23));
+  }
+  const glints=new THREE.Mesh(spiral.build(),luminous);
+  const bead=new THREE.Mesh(new THREE.IcosahedronGeometry(.105,1),new THREE.MeshBasicMaterial({color:'#bcffff'}));
+  islet.add(ondriaTear,halo,glints,bead);
+  animateIslet=t=>{
+    const y=5.16+.12*Math.sin(t*1.7),fall=Math.max(0,(t/period.value%1-.68)/.32);
+    ondriaTear.position.y=glints.position.y=halo.position.y=y;
+    glints.rotation.y=t*.62;
+    splash.position.y=water.position.y;
+    splash.scale.y=.93+.18*Math.sin(8*t)+.09*Math.sin(13*t);
+    bead.position.y=THREE.MathUtils.lerp(y-.98,poolY-.08,fall*fall);
+    bead.scale.set(.84,1.1+fall,.84);
+  };
+  animateIslet(0);
+  islet.position.set(isletSite.x,0,isletSite.z);
+  put(islet,isletSite.e,{rise:true});
 }
 
 /* Faro de la Uña. Una lágrima de agua de mar flota sobre la cubeta. */
@@ -4002,11 +4258,12 @@ function focusPlace(p,dist){
     claro:{height:1.6,span:17,az:.49,elev:.52},
     garfio:{height:.53,span:20,az:-.42,elev:.54},
     nudillo:{height:1.28,span:17,az:-2.76,elev:.56},
+    islote:{height:1.24,span:15.6,az:.16,elev:.35},
     faro:{height:6.2,span:20,az:1.12,elev:.32}
   }[p.id];
   if(era===0&&view&&p.e.includes(era))return fly(p.x,y+view.height,p.z,Math.max(18,view.span*1.45*titanZoom),1.7,view.az,view.elev);
   if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
-  const labelSpace=p.r==='corazon'||p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'?36:0;
+  const labelSpace=p.r==='corazon'||p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'||p.id==='islote'?36:0;
   fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,labelSpace);
 }
 // Elegir el hueco junto a la cabecera o debajo de ella según la forma del modelo.
@@ -4127,6 +4384,16 @@ function pickGround(cx,cy){
   const rc=renderer.domElement.getBoundingClientRect();
   mv.set((cx-rc.left)/rc.width*2-1,-(cy-rc.top)/rc.height*2+1);
   ray.setFromCamera(mv,camera);
+  const ground=traceTerrain();
+  // La lágrima y el arco sobresalen del relieve. Sólo se pueden elegir si
+  // el terreno que corta el rayo está detrás de ellos.
+  if(era>0&&islet.visible){
+    const [hit]=ray.intersectObjects([isletRock,ondriaTear],false);
+    if(hit&&(!ground||hit.distance<ground.distance))return isletSite;
+  }
+  return ground;
+}
+function traceTerrain(){
   const o=ray.ray.origin,d=ray.ray.direction,dy=Math.max(Math.abs(d.y),.08);
   if(d.y>=0&&o.y>hMax)return null;      // mira hacia arriba: ninguna cresta alcanza
   let t=.5,tPrev=0;
@@ -4137,7 +4404,7 @@ function pickGround(cx,cy){
       let a=tPrev,b=t;
       for(let k=0;k<14;k++){const m=(a+b)*.5;_p.copy(o).addScaledVector(d,m);if(_p.y-H(_p.x,_p.z)<=0)b=m;else a=m}
       _p.copy(o).addScaledVector(d,b);
-      return H(_p.x,_p.z)>=.1?{x:_p.x,z:_p.z}:null;
+      return H(_p.x,_p.z)>=.1?{x:_p.x,z:_p.z,distance:b}:null;
     }
     tPrev=t;t+=Math.min(12,Math.max(.8,f*.8/dy));
   }
@@ -4149,7 +4416,8 @@ renderer.domElement.addEventListener('pointerup',e=>{
   if(!down)return;const d=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(d>6)return;
   const hit=pickGround(e.clientX,e.clientY);if(!hit)return;
   if(era===0){openEra();return}
-  const reg=land(hit.x,hit.z,false)[1];if(reg&&reg!=='mar')openReg(reg);
+  const reg=land(hit.x,hit.z,false)[1];
+  if(reg==='mar')openPl(isletSite.id);else if(reg)openReg(reg);
 });
 
 /* Hover: el cursor avisa qué isla se abrirá y resalta su nombre */
@@ -4158,7 +4426,7 @@ const setHov=r=>{if(hovR===r)return;if(hovR&&hovR.lb)hovR.lb.el.classList.remove
 renderer.domElement.addEventListener('pointermove',e=>{
   if(e.buttons||e.pointerType==='touch')return;const n=performance.now();if(n-hmt<110)return;hmt=n;
   const hit=pickGround(e.clientX,e.clientY);let r=null;
-  if(hit){if(era===0)r={};else{const id=land(hit.x,hit.z,false)[1];if(id&&id!=='mar')r=REG.find(q=>q.id===id)}}
+  if(hit){if(era===0)r={};else{const id=land(hit.x,hit.z,false)[1];if(id)r=id==='mar'?isletSite:REG.find(q=>q.id===id)}}
   setHov(r)});
 renderer.domElement.addEventListener('pointerleave',()=>setHov(null));
 renderer.domElement.setAttribute('role','img');
@@ -4509,6 +4777,7 @@ renderer.setAnimationLoop(()=>{
   }
   if(observatory.visible&&!reduce)readSky(tt);
   if(sareth.visible&&!reduce)animateSareth(tt);
+  if(islet.visible&&!reduce)animateIslet(tt);
   if(snd&&sndOn)mix(tt);
   // latido
   if(prevTide<13.3&&tide>=13.3)bt=0;
