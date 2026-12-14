@@ -332,8 +332,9 @@ const PL=[
  {id:'observatorio',n:'El Observatorio de las Cadenas',r:'corona',x:-25,z:-55,e:[2,3],lift:16,l:'Una torre de piedra donde los antiguos contaban los eslabones de espuma que atan a Thaal. Según sus registros, cada invierno hay un eslabón menos.'},
  {id:'arbol',n:'El Árbol Primero',r:'bosque',x:-74,z:-30,e:[1,2,3],lift:20,l:'Nació de la primera lágrima de Ondria y recuerda el instante exacto de la Hendidura. Los Oyentes saben que en ese recuerdo hay una segunda figura junto a Thaal, pero nunca dijeron quién era.'},
  {id:'claro',n:'El Claro del Eco',r:'bosque',x:-50,z:-24,e:[1,2,3],l:'Lo que se dice en voz alta en este claro se repite durante cien años. Por eso los Oyentes solo entran en silencio, y los enamorados van a jurarse amor.'},
- {id:'cumbre',n:'La Cumbre del Latido',r:'corazon',x:0,z:-7,e:[0,1,2,3],lift:5,l:'En el cráter, la lava sube y baja con el ritmo del corazón del titán. Hace trescientos años latía doce veces por día; hoy late nueve.'},
- {id:'templo',n:'El Templo de la Brasa',r:'corazon',x:13,z:5,e:[2,3],lift:6,l:'Excavado en la ladera, guarda la llama que Meriwen encendió con la primera chispa. Si alguna vez se apaga, los Custodios no saben si podrán volver a encenderla.'},
+ {id:'cumbre',n:'La Cumbre del Latido',r:'corazon',x:0,z:-7,e:[0,1,2,3],lift:8,l:'En el cráter, la lava sube y baja con el ritmo del corazón del titán. Hace trescientos años latía doce veces por día; hoy late nueve.'},
+ {id:'lagos',n:'Los Lagos Negros',r:'corazon',x:-18,z:-5.7,e:[1,2,3],lift:3.6,l:'En la ladera de poniente, la lava se enfría en dos lagos de basalto negro. Cada vez que late Kor, un hilo de brasa recorre sus orillas.'},
+ {id:'templo',n:'El Templo de la Brasa',r:'corazon',x:13,z:5,e:[2,3],lift:9.6,l:'Excavado en la ladera, guarda la llama que Meriwen encendió con la primera chispa. Si alguna vez se apaga, los Custodios no saben si podrán volver a encenderla.'},
  {id:'garfio',n:'Puerto Garfio',r:'dedos',x:60,z:1,e:[2,3],lift:7,l:'El puerto principal de los Garfios, en la palma de la mano de Kor. Aquí vive Nimae y aquí empieza su viaje.'},
  {id:'nudillo',n:'Aldea Nudillo',r:'dedos',x:72,z:-21,e:[2,3],lift:6.1,l:'Una aldea de pescadores sobre el nudillo de Kor. Sus casas miran al mar abierto, de espaldas al volcán.'},
  {id:'faro',n:'El Faro de la Uña',r:'dedos',x:103,z:-10,e:[2,3],lift:15.4,l:'Está en la punta del dedo más largo y no se enciende con fuego, sino con agua de mar que brilla cuando Ondria está triste. Los Garfios leen el futuro en su color.'},
@@ -405,6 +406,46 @@ const segD=(x,z,ax,az,bx,bz)=>{const vx=bx-ax,vz=bz-az;let t=((x-ax)*vx+(z-az)*v
 const eyeSite=PL.find(p=>p.id==='ojo'),lakeY=11.35;
 const mirrorSite=PL.find(p=>p.id==='espejo'),mirrorY=.91;
 const channelX=z=>14+.35*(z+58);
+/* El Corazón de Kor. Cada colada comparte su cauce con el relieve, el
+   material de la montaña y los huecos de la columnata del cráter. */
+const pools=[
+  {x:-17.5,z:-3.2,rx:4.85,rz:3.55,y:4.85},
+  {x:-21,z:-11,rx:3.7,rz:2.62,y:4.45}
+];
+const flowSize=512,flowScale=flowSize/64,flowData=new Uint8Array(flowSize*flowSize);
+{
+  // Distancia a la lava en un recorte de 64 × 64. Un solo muestreo en pantalla.
+  const channels=[
+    [1.12,[0,-7],[-3,-4],[-4,-1],[-6,.5],[-5.8,2.2],[-8.3,4.6],[-8.1,7.8],[-10.1,10.9]],
+    [.49,[-5.8,2.2],[-4.2,4],[-4.4,5.3],[-3,6.9]],
+    [.83,[-2,-6],[-5,-7],[-7.3,-5.6],[-10.2,-6],[-11.2,-4.3],[-14,-3.7]],
+    [.54,[-7.3,-5.6],[-9,-8],[-11.6,-8.8],[-14,-11.1],[-18.8,-11.5]],
+    [.89,[0,-8],[1,-12],[4,-14],[3.7,-17.4],[6,-19],[6,-21.6],[8.7,-24.7]],
+    [.65,[-1,-9],[-5,-11.1],[-6,-14.6],[-8.6,-16],[-10,-19.5]],
+    [1.06,[2,-6],[5,-6.7],[7.3,-5.1],[10.4,-5.6],[12,-4.3],[16.6,-4],[18,-2],[22,-1.6],[23.5,.4],[26,1]],
+    [.51,[10.4,-5.6],[12.2,-7.4],[14.3,-7.6],[17.5,-10.2],[21,-10.6]],
+    [.63,[1,-5],[3,-3.5],[3.5,-1.2],[5.6,1],[5.2,4],[6.6,5.8],[6.1,9.5]]
+  ];
+  for(const [width,...nodes] of channels){
+    const curve=new THREE.CatmullRomCurve3(nodes.map(([x,z])=>new THREE.Vector3(x,0,z)));
+    const pts=curve.getSpacedPoints(Math.ceil(curve.getLength()*9));
+    pts.forEach(({x,z},i)=>{
+      const cx=(x+32)*flowScale,cz=(z+39)*flowScale;
+      const w=width*(.74+.48*vn(x*1.14,z*1.14))*(1-.74*ss(.84,1,i/(pts.length-1)));
+      const radius=flowScale*(w*1.38+.75);
+      const endX=Math.min(flowSize,cx+radius),endZ=Math.min(flowSize,cz+radius);
+      for(let b=Math.max(0,Math.floor(cz-radius));b<endZ;b++)for(let a=Math.max(0,Math.floor(cx-radius));a<endX;a++){
+        const d=Math.hypot(a+.5-cx,b+.5-cz)/flowScale;
+        const k=b*flowSize+a;
+        flowData[k]=Math.max(flowData[k],Math.round(255*(1-ss(0,w*1.38+.75,d))));
+      }
+    });
+  }
+}
+function flowAt(x,z){
+  if(Math.abs(x)>=32||Math.abs(z+7)>=32)return 0;
+  return flowData[Math.floor((z+39)*flowScale)*flowSize+Math.floor((x+32)*flowScale)]/255;
+}
 function land(x,z,whole){
   const n=fbm(x*.06+10,z*.06+3),n2=fbm(x*.18,z*.18);
   let best=-7+n2*1.6,reg=null,tb=0;
@@ -417,7 +458,22 @@ function land(x,z,whole){
         top=4.1+5.5*t+n2*4.65+3.5*ss(.46,.8,n2)*ss(-54,-65,z);
         edge=.09;break;
       case'bosque':top=1.6+2.6*t+n2*2.4;edge=.25;break;
-      case'corazon':top=2+19*Math.pow(1-r,1.7)+n2*1.4;if(r<.13)top-=(1-r/.13)*7;edge=.22;break;
+      case'corazon':{
+        const d=Math.hypot(x,z+7),flow=flowAt(x,z);
+        const rim=d+.84*(n2-.5);
+        const summit=14.1+ss(3.85,5.82,rim)*(2.65+1.74*n2-.97*flow);
+        const radial=Math.hypot(x/32,(z+7)/22);
+        const slope=2+19*Math.pow(Math.max(0,1-radial*.61-r*.39),1.7)+n2*1.4;
+        top=summit+(slope-summit)*ss(5.6,10.8,d);
+        top+=ss(6,9,d)*(.75*(vn(x*.65,z*.65)-.5)-.52*flow);
+        if(!whole)for(const p of pools){
+          const bank=Math.hypot((x-p.x)/p.rx,(z-p.z)/p.rz)+.12*(n2-.5);
+          if(bank>1.55)continue;
+          const bed=p.y-.65+1.26*ss(.73,1.14,bank);
+          top+=(bed-top)*(1-ss(1.11,1.55,bank));
+        }
+        edge=.22;break;
+      }
       case'dedos':
         top=1.3+2*t+n2*1.8;
         if(s.rot!==undefined)top+=1.9*ss(17,32,Math.hypot(x-66,z+10))*ss(.3,.9,n2);
@@ -474,14 +530,14 @@ function nearTrail(x,z){
   }
   return d;
 }
-const PAL={corona:[C('#242638'),C('#677b94')],bosque:[C('#2c4f31'),C('#4f7d4a')],corazon:[C('#2a2422'),C('#4a3f3a')],dedos:[C('#8a7350'),C('#b39466')],bahia:[C('#414844'),C('#ac764d')],salinas:[C('#d9d4c6'),C('#f4f1e8')],mar:[C('#6d7466'),C('#8f9583')],kor:[C('#3a3634'),C('#5a5450')]};
-const K={heath:C('#898b43'),sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),ember:C('#d0502c'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
+const PAL={corona:[C('#242638'),C('#677b94')],bosque:[C('#2c4f31'),C('#4f7d4a')],corazon:[C('#181622'),C('#584850')],dedos:[C('#8a7350'),C('#b39466')],bahia:[C('#414844'),C('#ac764d')],salinas:[C('#d9d4c6'),C('#f4f1e8')],mar:[C('#6d7466'),C('#8f9583')],kor:[C('#3a3634'),C('#5a5450')]};
+const K={heath:C('#898b43'),sand:C('#d2c08f'),deep:C('#0f3a3c'),shal:C('#b9ab7f'),stone:C('#47423f'),stone2:C('#6a625d'),ash:C('#1c1817'),peak:C('#9aa0a6')};
 function col(o,h,reg,t,x,z,whole){
   const n=fbm(x*.25,z*.25);
   if(h<-.15){o.copy(K.deep).lerp(K.shal,ss(-6,-.3,h));return}
-  if(whole||!reg){o.copy(K.stone).lerp(K.stone2,n);if(reg==='corazon'&&t>.97)o.lerp(K.ember,.8);return}
+  if(whole||!reg){o.copy(K.stone).lerp(K.stone2,n);return}
   const p=PAL[reg]||PAL.kor;o.copy(p[0]).lerp(p[1],n);
-  if(reg==='corazon'){if(h>13)o.lerp(K.ash,.45);if(t>.97)o.lerp(K.ember,.8)}
+  if(reg==='corazon')o.lerp(K.ash,.28*ss(9,17,h));
   if(reg==='dedos')o.lerp(K.heath,.92*ss(.34,.62,vn(x*.22,z*.21))).lerp(K.sand,.25*ss(.4,.71,n));
   if(reg==='bahia')o.lerp(K.heath,.73*ss(.33,.64,vn(x*.21,z*.23))).lerp(K.stone,.45*ss(3.8,5.5,h));
   if(reg==='corona')o.lerp(K.peak,.76*ss(9,14,h)*ss(.18,.71,vn(x*.42,z*.46)));
@@ -609,12 +665,13 @@ scene.add(new THREE.AmbientLight('#5d8a8a',.15));
 const S=200,SIZE=240;
 const geo=new THREE.PlaneGeometry(SIZE,SIZE,S,S);geo.rotateX(-Math.PI/2);
 const pos=geo.attributes.position,N=pos.count;
+const korLand=new Uint8Array(N);
 const hW=new Float32Array(N),hB=new Float32Array(N),cW=new Float32Array(N*3),cB=new Float32Array(N*3);
 const tmp=new THREE.Color();
 for(let i=0;i<N;i++){
   const x=pos.getX(i),z=pos.getZ(i);
   let [h,r,t]=land(x,z,true);hW[i]=h;col(tmp,h,r,t,x,z,true);tmp.toArray(cW,i*3);
-  [h,r,t]=land(x,z,false);hB[i]=h;col(tmp,h,r,t,x,z,false);tmp.toArray(cB,i*3);
+  [h,r,t]=land(x,z,false);korLand[i]=r==='corazon';hB[i]=h;col(tmp,h,r,t,x,z,false);tmp.toArray(cB,i*3);
   pos.setY(i,h);
 }
 const colors=new Float32Array(cB);
@@ -641,9 +698,14 @@ const riftWave=`
   uniform float uImpact;
   float waveDelay(vec2 p){return length(p-vec2(0.,-7.))/57.;}
 `;
+const flowMap=new THREE.DataTexture(flowData,flowSize,flowSize,renderer.capabilities.isWebGL2?THREE.RedFormat:THREE.LuminanceFormat);
+flowMap.minFilter=flowMap.magFilter=THREE.LinearFilter;
+flowMap.needsUpdate=true;
+const uTime={value:0},uBeat={value:0},beatAge={value:0};
 const terrainMat=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.92});
 terrainMat.onBeforeCompile=sh=>{
-  sh.uniforms.uEra=uEra;
+  sh.uniforms.uEra=uEra;sh.uniforms.uTime=uTime;
+  sh.uniforms.flowMap={value:flowMap};sh.uniforms.uBeat=uBeat;sh.uniforms.beatAge=beatAge;
   sh.uniforms.uImpact=uImpact;
   sh.uniforms.uFront=uFront;sh.uniforms.uTide=uTide;sh.uniforms.uBay={value:bay};
   sh.vertexShader=riftWave+`
@@ -668,8 +730,31 @@ terrainMat.onBeforeCompile=sh=>{
         vec3 transformed=vec3(position);
         transformed.y=mix(hW,hB,split)+lift;
         vLand=transformed;`);
-  sh.fragmentShader=saltShader+riftWave+'uniform float uEra; varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
+  sh.fragmentShader=saltShader+riftWave+'uniform sampler2D flowMap; uniform float uEra,uTime,uBeat,beatAge; varying vec3 vLand;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
+    // La costra avanza más despacio en las orillas de las coladas.
+    vec2 kor=vLand.xz+vec2(0.,7.);
+    if(abs(kor.x)<31. && abs(kor.y)<23. && vLand.y>0.){
+      float radius=length(kor);
+      float bed=texture2D(flowMap,kor/64.+.5).r;
+      float stratum=sin(6.*vLand.y+sin(kor.x*1.7)+sin(kor.y*.71)*2.);
+      float rock=smoothstep(.8,3.,vLand.y)*(1.-smoothstep(.78,1.,length(kor/vec2(32.,22.))));
+      diffuseColor.rgb*=1.+(.1*stratum+.1*sin(kor.x*4.+kor.y*3.1))*rock;
+      if(bed>.015){
+        float t=uTime*(.53+.35*bed);
+        float vein=sin(kor.x*4.23+sin(kor.y*3.5))*.5+sin(kor.y*6.1-kor.x*2.3)*.5;
+        float drift=sin(radius*3.6-t*2.8+vein*1.5);
+        float hot=bed+.07*vein+.034*drift;
+        float crust=sin(8.*radius-5.*t+vein*2.)+sin(9.*kor.x-4.*kor.y+vein);
+        float skin=smoothstep(.68,.81,hot)*(1.-.84*smoothstep(1.16,1.88,crust));
+        float fire=skin*smoothstep(.85,1.,hot)*(.63+.33*drift);
+        float pulse=1.-smoothstep(0.,3.8,abs(radius-4.-beatAge*14.));
+        float heat=(.23+.77*uEra)*smoothstep(.1,1.4,vLand.y);
+        vec3 molten=vec3(1.39,.042,.004)*skin+vec3(1.87,.39,.016)*fire;
+        diffuseColor.rgb*=1.-heat*smoothstep(.36,.68,bed)*.8;
+        totalEmissiveRadiance+=heat*(molten*(.87+.4*pulse+uBeat*.15)+vec3(.32,.028,.003)*bed*bed);
+      }
+    }
     // Costras de sal: dos retículas desplazadas forman hexágonos. Las
     // ondulaciones rompen la regularidad y el filtro suaviza las juntas de lejos.
     if(vLand.z>36. && vLand.y>0. && uEra>0. && length((vLand.xz-vec2(6.,52.))/vec2(43.,14.))<1.14){
@@ -789,7 +874,7 @@ wnm.wrapS=wnm.wrapT=THREE.RepeatWrapping;wnm.repeat.set(14,14);
    los reflejos del cielo ondulan. Los ejes de mundo se pasan en espacio de vista
    (uXv/uZv) para que el patrón no gire con la cámara. Cero vértices nuevos. */
 const uBirth={value:-1},uDawn={value:0};
-const uTime={value:0},uAmp={value:.25},
+const uAmp={value:.25},
       uXv={value:new THREE.Vector3(1,0,0)},uZv={value:new THREE.Vector3(0,0,1)};
 const waterMat=new THREE.MeshStandardMaterial({map:wtex,normalMap:wnm,normalScale:new THREE.Vector2(.7,.7),transparent:true,opacity:.8,roughness:.35,metalness:.25});
 waterMat.onBeforeCompile=sh=>{
@@ -888,18 +973,19 @@ for(let i=0;i<N;i++){
 }
 // Línea de costa de las islas sobre la malla real. El canal alfa guarda
 // la cercanía a la rompiente, incluso donde el fondo cae a plomo.
-const breakers=[],bayRocks=[],crownRocks=[],saltShore=[];
+const breakers=[],bayRocks=[],crownRocks=[],saltShore=[],lavaShore=[];
 for(let i=0;i<N;i++){
   const x=pos.getX(i),z=pos.getZ(i);
   const west=x< -26&&x> -96&&z>6&&z<44;
   const north=z< -42&&z> -76&&Math.abs(x)<35;
   const south=z>36&&Math.hypot((x-6)/43,(z-52)/14)<1.19;
-  if(!south&&!north&&!west&&(x<45||x>110||z< -42||z>22))continue;
+  const central=korLand[i]||korLand[i+1]||korLand[i+gN];
+  if(!central&&!south&&!north&&!west&&(x<45||x>110||z< -42||z>22))continue;
   for(const j of [i+1,i+gN]){
     if((hB[i]>0)===(hB[j]>0))continue;
     const k=hB[i]/(hB[i]-hB[j]);
     const bx=x+(pos.getX(j)-x)*k,bz=z+(pos.getZ(j)-z)*k;
-    (south?saltShore:north?crownRocks:west?bayRocks:breakers).push([bx,bz]);
+    (korLand[hB[i]>0?i:j]?lavaShore:south?saltShore:north?crownRocks:west?bayRocks:breakers).push([bx,bz]);
     for(let b=-3;b<=3;b++)for(let a=-3;a<=3;a++){
       const p=i+a+b*gN,d=Math.hypot(pos.getX(p)-bx,pos.getZ(p)-bz);
       coastData[4*p+3]=Math.max(coastData[4*p+3],255*(1-d/4));
@@ -975,7 +1061,7 @@ const glow=(color,size,opacity)=>{
 
 /* ---------- Objetos por era ---------- */
 /* Caché de materiales: antes cada casa, pico o cristal estrenaba su propio
-   MeshStandardMaterial. Ninguno se muta después de crearse (solo fmat y core,
+   MeshStandardMaterial. Ninguno se muta después de crearse (por ejemplo fmat,
    que se construyen aparte), así que pueden compartirse sin riesgo. */
 const MC=new Map();
 const M=(c,o={})=>{const k=c+JSON.stringify(o,Object.keys(o).sort());let m=MC.get(k);
@@ -2754,18 +2840,229 @@ const saltPath=new THREE.CatmullRomCurve3([
   put(souls,[2,3],{arrival:9});
 }
 
-/* El corazón que late */
+/* La Cumbre del Latido. Un lago de magma entre las paredes del cráter.
+   La distancia entre las dos celdas más próximas abre grietas en la costra. */
 const hc=land(0,-7,false)[0];
-const core=new THREE.Mesh(new THREE.SphereGeometry(3,16,12),new THREE.MeshStandardMaterial({color:'#2a0d05',emissive:'#ff5a2a',emissiveIntensity:2}));
-core.position.set(0,hc+.6,-7);scene.add(core);
-const heartLight=new THREE.PointLight('#ff6a3d',40,80,1.1);heartLight.position.set(0,hc+5,-7);scene.add(heartLight);
+const basaltShader=`
+  float fractures(vec2 v,float t,out float seed){
+    vec2 cell=floor(v);
+    float near1=9.,near2=9.;seed=0.;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+      vec2 a=vec2(float(i),float(j)),id=a+cell;
+      vec2 h=fract(sin(vec2(dot(id,vec2(39.4,74.9)),dot(id,vec2(89.4,43.7))))*7812.26);
+      vec2 q=a+.5+.32*sin(h*6.283+t)-fract(v);
+      float d=dot(q,q);
+      if(d<near1){near2=near1;near1=d;seed=h.x;}
+      else near2=min(d,near2);
+    }
+    return sqrt(near2)-sqrt(near1);
+  }
+`;
+const lavaMaterial=new THREE.ShaderMaterial({
+  uniforms:{uTime,uBeat,beatAge},
+  vertexShader:`
+    varying vec2 p;
+    void main(){
+      p=position.xz;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:basaltShader+`
+    varying vec2 p;
+    uniform float uTime,uBeat,beatAge;
+    void main(){
+      float r=length(p);
+      float wave=1.-smoothstep(0.,1.26,abs(r-beatAge*8.5));
+      float t=uTime*.36;
+      vec2 v=p*(.85+.04*sin(r*2.-t))+.12*sin(p.yx*3.2+t)+.06*sin(6.*p-t);
+      float seed;
+      float gap=fractures(v,t,seed);
+      float swirl=sin(r*4.-t*3.+sin(p.x*2.)+cos(p.y*3.));
+      float heat=.11+.1*swirl+.29*wave+.058*uBeat+.6*(1.-smoothstep(.4,2.8,r));
+      float crust=smoothstep(.04,.19,gap-heat+.23*seed);
+      vec3 stone=mix(vec3(.41,.028,.009),vec3(.027,.015,.027),smoothstep(.03,.49,gap-heat));
+      vec3 magma=mix(vec3(1.8,.058,.004),vec3(4.2,1.26,.095),smoothstep(-.12,.68,heat-gap*.44));
+      vec3 c=mix(magma,stone,crust)+vec3(1.3,.65,.12)*smoothstep(.65,1.22,heat);
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const core=new THREE.Mesh(new THREE.CircleGeometry(6.12,72).rotateX(-Math.PI/2),lavaMaterial);
+core.position.set(0,hc+1.38,-7);scene.add(core);
+const heartLight=new THREE.PointLight('#ff6a3d',40,80,1.1);heartLight.position.set(0,hc+3.3,-7);scene.add(heartLight);
 const heartGlow=glow('#ff7a4d',26,.45);heartGlow.position.set(0,hc+3.5,-7);scene.add(heartGlow);
-/* Brasas que suben del cráter */
-const CE=70,cep=new Float32Array(CE*3),ces=new Float32Array(CE);
-const resetCE=(i,hi)=>{const a=Math.random()*6.28,r=Math.random()*3;cep[i*3]=Math.cos(a)*r;cep[i*3+1]=hc+1+(hi?Math.random()*20:0);cep[i*3+2]=-7+Math.sin(a)*r;ces[i]=2+Math.random()*3};
+/* Brasas arrastradas por la columna de aire caliente. */
+const CE=QL?58:116,cep=new Float32Array(CE*3),ces=new Float32Array(CE);
+const resetCE=(i,hi)=>{
+  const a=Math.random()*6.28,r=Math.sqrt(Math.random())*4.2;
+  cep[i*3]=Math.cos(a)*r;cep[i*3+1]=hc+1.38+(hi?Math.random()*17:0);
+  cep[i*3+2]=-7+Math.sin(a)*r;ces[i]=1.45+Math.random()*3;
+};
 for(let i=0;i<CE;i++)resetCE(i,true);
-const ceg=new THREE.BufferGeometry();ceg.setAttribute('position',new THREE.BufferAttribute(cep,3));if(QL)ceg.setDrawRange(0,40);
-scene.add(new THREE.Points(ceg,new THREE.PointsMaterial({color:'#ffa05c',size:.4,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false})));
+const ceg=new THREE.BufferGeometry();
+ceg.setAttribute('position',new THREE.BufferAttribute(cep,3));
+scene.add(new THREE.Points(ceg,new THREE.PointsMaterial({map:glowTex,color:'#ffac52',size:.57,transparent:true,opacity:.93,blending:THREE.AdditiveBlending,depthWrite:false})));
+
+/* La ceniza más fría deriva a sotavento y se pierde por encima de las laderas. */
+{
+  const dust=new THREE.BufferGeometry(),origins=[];
+  for(let i=0;i<(QL?95:210);i++){
+    const angle=hash(i,552)*Math.PI*2,r=6+hash(i,624)*16;
+    const x=r*Math.cos(angle),z=-7+.8*r*Math.sin(angle);
+    origins.push(x,Math.max(groundAt(x,z),1)+.54,z);
+  }
+  dust.setAttribute('position',new THREE.Float32BufferAttribute(origins,3));
+  const ash=new THREE.Points(dust,new THREE.ShaderMaterial({
+    uniforms:{uTime},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float uTime;
+      varying float fade;
+      void main(){
+        float seed=fract(position.x*.87+position.z*3.69);
+        float t=fract(seed+uTime*(.04+.055*seed));
+        vec3 drift=vec3(t*6.+sin(7.*t+seed*26.),t*6.,sin(9.*t+position.x));
+        vec4 pos=modelViewMatrix*vec4(position+drift,1.);
+        fade=sin(t*3.14159)*(1.-smoothstep(62.,125.,-pos.z));
+        gl_Position=projectionMatrix*pos;
+        gl_PointSize=clamp((54.+88.*seed)/max(1.,-pos.z),1.,5.);
+      }`,
+    fragmentShader:`
+      varying float fade;
+      void main(){
+        vec2 d=gl_PointCoord-.5;
+        gl_FragColor=vec4(.88,.75,.64,.55*fade*(1.-smoothstep(.19,.5,length(d))));
+      }`
+  }));
+  scene.add(ash);
+}
+
+/* Los Lagos Negros. El frente del latido sigue su camino desde la cumbre
+   por la superficie de basalto vidrioso de ambas cuencas. */
+const blackLakes=new THREE.Group();
+{
+  const glass=new THREE.ShaderMaterial({
+    uniforms:{uTime,uBeat,beatAge},
+    vertexShader:`
+      varying vec2 uvLake;
+      varying vec3 world;
+      void main(){
+        uvLake=position.xz;
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:basaltShader+`
+      varying vec2 uvLake;
+      varying vec3 world;
+      uniform float uTime,uBeat,beatAge;
+      void main(){
+        vec2 p=world.xz;
+        float r=length(uvLake);
+        float d=length(p+vec2(0.,7.));
+        vec3 view=normalize(cameraPosition-world);
+        float front=1.-smoothstep(.0,2.1,abs(d-4.-beatAge*14.));
+        float seed;
+        float gap=fractures(p*.96+.044*sin(p.yx*5.),0.,seed);
+        float cracks=1.-smoothstep(.012,.047,gap);
+        float ember=.5+.5*sin(d*4.-uTime*1.1+sin(p.y*3.));
+        float edge=r+.018*sin(11.*p.x+2.*p.y)+.027*cos(5.*p.y);
+        float shore=smoothstep(.71,.94,edge);
+        float vein=exp(-abs(edge-.86)*62.);
+        float reflection=pow(max(0.,dot(view.xz,normalize(p+vec2(0.,7.)))),5.);
+        vec3 glass=vec3(.004,.004,.012)+vec3(.026,.036,.064)*(1.28-view.y)*seed;
+        glass+=vec3(.94,.19,.019)*(.18+.53*seed)*reflection;
+        glass+=vec3(.91,.16,.024)*cracks*(.04+.86*shore+.38*front)*(.45+.6*ember);
+        glass+=vec3(1.62,.18,.013)*vein*(.29+.38*ember+front+uBeat*.42);
+        gl_FragColor=vec4(glass,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const surface=new THREE.CircleGeometry(1.12,54).rotateX(-Math.PI/2);
+  for(const p of pools){
+    const lake=new THREE.Mesh(surface,glass);
+    lake.position.set(p.x,p.y,p.z);lake.scale.set(p.rx,1,p.rz);
+    blackLakes.add(lake);
+  }
+  put(blackLakes,[1,2,3],{rise:true});
+}
+
+/* Basalto columnar. El borde del cráter pertenece al titán incluso antes de
+   la fractura. Los acantilados y el pedregal aparecen después del cataclismo. */
+const caldera=new THREE.Group(),basaltCoast=new THREE.Group();
+{
+  const pillars=parts(),scree=parts();
+  const walls=['#2f3046','#514b60','#343851','#615769','#35344d','#262638'];
+  const corner=(j,r,y)=>[r*Math.sin(j*Math.PI/3),y+.1*r*Math.cos(j*Math.PI/3),r*Math.cos(j*Math.PI/3)];
+  for(let i=0;i<6;i++){
+    const a=corner(i,.92,.88),b=corner(i+1,.92,.88);
+    const c=corner(i+1,.75,1),d=corner(i,.75,1);
+    pillars.face(walls[i],corner(i,1.18,-1.4),corner(i+1,1.18,-1.4),b,a);
+    pillars.face(i%2?'#777281':'#595669',a,b,c,d);
+    pillars.face('#817c87',d,c,[0,1,0]);
+  }
+  const column=pillars.build();
+  scree.add('#63525b',new THREE.IcosahedronGeometry(.75).scale(1,.72,.92));
+  scree.add('#b07957',new THREE.IcosahedronGeometry(.37).translate(.71,0,.26));
+  const rim=[],stacks=[],stones=[];
+  function stack(x,z,r,h,spots=stacks){
+    if(flowAt(x,z)>.55||Math.hypot(x-13,z-5)<5.2)return;
+    const y=groundAt(x,z);
+    if(y<.1)return;
+    spots.push([x,y-.2,z,r,h]);
+  }
+  for(let i=0;i<56;i++){
+    const a=i*2*Math.PI/56,r=5.44+.44*hash(i,27);
+    const x=Math.sin(a)*r,z=-7+Math.cos(a)*r;
+    const h=.54+hash(i,86)*1.13+Math.max(0,-Math.cos(a))*1.35;
+    stack(x,z,.52+.36*hash(i,19),h,rim);
+    stack(x*1.18,-7+(z+7)*1.18,.66,h*.71,rim);
+  }
+  for(const p of pools)for(let j=0;j<32;j++){
+    const a=j*Math.PI/16,r=1.01+.14*hash(j,p.z);
+    const x=p.x+p.rx*r*Math.sin(a),z=p.z+p.rz*r*Math.cos(a);
+    stack(x,z,.36+.32*hash(x,z),.33+hash(z,x)*(.64+Math.max(0,Math.sin(a))));
+  }
+  // Diques de basalto que descienden por los contrafuertes de la montaña.
+  for(const [x,z,h] of [[-8,-9,2.8],[-12,-15,3],[-12,1,2.3],[-4,10,1.6],[1,-.2,2.5],
+    [9,-11,3.7],[17,-15,3.4],[21,3,2.4],[24,-6,2.7],[-25,-5,2.8],[-2,-18,3.4]]){
+    for(let j=0;j<18;j++){
+      const t=hash(x,j)*.31;
+      const u=x*(1+t)+hash(z,j)*3-1.5,v=(z+7)*(1+t)-7+hash(j,x)*2.7-1.35;
+      stack(u,v,.49+.58*hash(j,z),h*(.63+.6*hash(j,982)-t*1.37));
+    }
+  }
+  for(let i=0;i<(QL?690:1170);i++){
+    const x=hash(i,338)*63-31.5,z=hash(i,229)*44-29;
+    const y=groundAt(x,z);
+    if(y<.35||!korLand[Math.round((z+120)/stp)*gN+Math.round((x+120)/stp)]||
+      Math.hypot(x,z+7)<6.8||flowAt(x,z)>.78||
+      (x>8&&x<20&&z>0&&z<12)||pools.some(p=>Math.hypot((x-p.x)/p.rx,(z-p.z)/p.rz)<1.04))continue;
+    const r=.18+.77*hash(i,329);
+    stones.push([x,y-.08,z,r,r*(.46+hash(z,x))]);
+    if(flowAt(x,z)>.22&&hash(x,z)<.48)stack(x,z,r*.82,r*1.37);
+  }
+  for(const [x,z] of lavaShore){
+    if(flowAt(x,z)>.37||x>12&&x<19&&z>8)continue;
+    const r=.54+hash(z,x)*.81;
+    stacks.push([x,-.22,z,r,1.1+hash(z,x)*2.56]);
+    if(hash(x,z)<.45)stacks.push([x*1.045,-.1,-7+(z+7)*1.055,r*.86,.46+hash(x,94)*1.54]);
+  }
+  const dummy=new THREE.Object3D();
+  for(const [geo,spots,parent] of [[column,rim,caldera],[column,stacks,basaltCoast],[scree.build(),stones,basaltCoast]]){
+    const mesh=new THREE.InstancedMesh(geo,solid,spots.length);
+    spots.forEach(([x,y,z,r,h],i)=>{
+      dummy.position.set(x,y,z);
+      dummy.rotation.y=hash(x,z)*6.28;
+      dummy.scale.set(r,h,r*(.69+.53*hash(z,x)));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i,dummy.matrix);
+      mesh.setColorAt(i,tmp.setScalar(.48+.7*hash(x,331)));
+    });
+    parent.add(mesh);
+  }
+  scene.add(caldera);
+  put(basaltCoast,[1,2,3],{rise:true});
+}
 
 /* Tormenta de Thaal. Las gotas siguen el viento y la bruma se queda
    sobre el canal aunque cambie el ángulo de la cámara. */
@@ -3078,7 +3375,7 @@ function birthLight(t,dt,tNow){
   heartLight.intensity+=pulse*930;
   heartGlow.scale.addScalar(pulse*57);
   heartGlow.material.opacity+=.7*pulse;
-  core.material.emissiveIntensity+=pulse*4;
+  uBeat.value+=pulse*4;
   showVerse(t,verses);
 }
 function showVerse(t,lines){
@@ -3092,9 +3389,14 @@ const rpts=[],stopIdx=[];
 STOPS.forEach((s,i)=>{stopIdx.push(rpts.length);if(i===STOPS.length-1){rpts.push(new THREE.Vector3(s.x,gy(s.x,s.z)+1.4,s.z));return}
   const b=STOPS[i+1];
   for(let k=0;k<40;k++){
-    const u=k/40,z=s.z+(b.z-s.z)*u;
-    let x=s.x+(b.x-s.x)*u;
-    if(b.id==='hendidura')x+=(channelX(z)-x)*ss(-33,-45,z);
+    const u=k/40;
+    let x=s.x+(b.x-s.x)*u,z=s.z+(b.z-s.z)*u;
+    // Rodear la caldera y los Lagos Negros, sin alterar las paradas del recorrido.
+    if(s.id==='templo')z+=10.4*ss(0,.33,u)*(1-ss(.39,.56,u));
+    if(b.id==='hendidura'){
+      x+=5.6*ss(10,-2,z)*(1-ss(-12,-24,z));
+      x+=(channelX(z)-x)*ss(-33,-45,z);
+    }
     rpts.push(new THREE.Vector3(x,gy(x,z)+1.4,z));
   }
 });
@@ -3292,7 +3594,7 @@ function drawTide(t){
   heartLight.intensity+=beat*1900;
   heartGlow.scale.addScalar(91*beat);
   heartGlow.material.opacity+=.8*beat;
-  core.material.emissiveIntensity+=6*beat;
+  uBeat.value+=6*beat;
   for(let i=0;i<fires.length;i++)fires[i].scale.y*=1+beat*.65*Math.sin(36*t+i);
   surge.visible=t>5.65&&t<9.45;
   surge.position.z=bay.z+(t-8.9)*44;
@@ -3369,12 +3671,15 @@ const mk=(txt,kind,p,eras,fn)=>{const b=document.createElement('button');b.class
 REG.forEach(r=>{r.lb=mk(r.n,'reg',new THREE.Vector3(r.x,r.y,r.z),[1,2,3],()=>openReg(r.id))});
 mk('Kor, el titán entero','reg',new THREE.Vector3(0,34,-4),[0],()=>openEra());
 PL.forEach(p=>{p.lb=mk(p.n,'pl',new THREE.Vector3(p.x,gy(p.x,p.z)+(p.lift||3),p.z),p.e,()=>openPl(p.id))});
+const heartPlaces=PL.filter(p=>p.r==='corazon').map(p=>p.lb);
 const flatsPlaces=PL.filter(p=>p.r==='salinas').map(p=>p.lb);
 flatsPlaces.forEach(l=>l.el.classList.add('salar'));
 // El nombre del camino va por debajo de las huellas para dejar visibles la puerta y el espejo.
 const pathLabel=PL.find(p=>p.id==='camino').lb;
 pathLabel.el.classList.add('below');
 const forestLabel=REG.find(r=>r.id==='bosque').lb;
+const heartLabel=REG.find(r=>r.id==='corazon').lb;
+const heartTarget=new THREE.Vector3(0,7,-7);
 const flatsLabel=REG.find(r=>r.id==='salinas').lb;
 const crownLabel=REG.find(r=>r.id==='corona').lb;
 const bayLabel=REG.find(r=>r.id==='bahia').lb;
@@ -3402,6 +3707,9 @@ function focusPlace(p,dist){
     ojo:{height:1.35,span:16.5,az:.13,elev:.86},
     torre:era===2?{height:12.4,span:36,az:.58,elev:.43}:{height:.8,span:25,az:.42,elev:.82},
     muelle:{height:2.2,span:13.8,az:-.8,elev:.45},
+    cumbre:{height:1.8,span:18,az:.21,elev:.86},
+    lagos:{height:.75,span:19,az:-.87,elev:.74},
+    templo:{height:2.95,span:18,az:.34,elev:.36},
     espejo:{height:.86,span:19,az:.11,elev:.64},
     camino:{height:2.15,span:23,az:.53,elev:.46},
     puerta:{height:4.8,span:14,az:.28,elev:.4},
@@ -3412,7 +3720,7 @@ function focusPlace(p,dist){
     faro:{height:6.2,span:20,az:1.12,elev:.32}
   }[p.id];
   if(!view||!p.e.includes(era))return fly(p.x,y+2,p.z,dist);
-  const labelSpace=p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'?36:0;
+  const labelSpace=p.r==='corazon'||p.r==='corona'||p.r==='bahia'||p.r==='salinas'||p.id==='arbol'||p.id==='faro'?36:0;
   fitLandmark(p.x,y+view.height,p.z,view.az,view.elev,view.span,view.span,labelSpace);
 }
 // Elegir el hueco junto a la cabecera o debajo de ella según la forma del modelo.
@@ -3469,11 +3777,12 @@ function openReg(id){
   pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
   showPanel();
   if(id==='bosque'&&era>0)fitLandmark(-62,8,-29,.1,.6,75,37,22);
+  else if(id==='corazon')fitLandmark(0,4.3,-7,.19,.69,70,stage.clientWidth<=760?45:41,20);
   else if(id==='salinas'&&era>0)fitLandmark(6,2,52,.13,.79,88,37,22);
   else if(id==='corona'&&era>0)fitLandmark(0,11,-58,.13,.64,70,45,22);
   else if(id==='bahia'&&era>0)fitLandmark(-60,era===2?7:1,24,.42,.77,66,era===2?54:40,18);
   else if(id==='dedos'&&era>0)fitLandmark(77,3,-10,.04,.87,73,61);
-  else fly(r.x,id==='corazon'?6:1,r.z,id==='mar'?150:id==='corazon'?90:80);
+  else fly(r.x,1,r.z,id==='mar'?150:80);
 }
 function openPl(id){
   tour=-1;const p=PL.find(q=>q.id===id),r=REG.find(q=>q.id===p.r);sel(p.lb);
@@ -3914,8 +4223,11 @@ renderer.setAnimationLoop(()=>{
     }else if(ph<prevPh)heartSound(P,a);
   }
   prevPh=ph;
-  heartLight.intensity=25+110*b*a;core.material.emissiveIntensity=1+3*b*a;core.scale.setScalar(1+.14*b*a);
-  heartGlow.material.opacity=.2+.5*b*a;heartGlow.scale.set(22+16*b*a,22+16*b*a,1);
+  uBeat.value=reduce ? .22 : b*a;
+  beatAge.value=reduce||tide>=0&&tide<13.3 ? -1 : bt%P;
+  heartLight.intensity=16+82*uBeat.value;
+  core.position.y=hc+1.38+.46*uBeat.value;
+  heartGlow.material.opacity=.085+.24*uBeat.value;heartGlow.scale.set(16+15*uBeat.value,16+15*uBeat.value,1);
   // tormenta
   storm.position.z=-58*(1-storm.scale.x);
   if(storm.visible&&!reduce)gust(tt);
@@ -3943,7 +4255,7 @@ renderer.setAnimationLoop(()=>{
     heartLight.intensity+=1700*blast;
     heartGlow.material.opacity+=.85*blast;
     heartGlow.scale.addScalar(90*blast);
-    core.material.emissiveIntensity+=6*blast;
+    uBeat.value+=6*blast;
   }else if(era>0&&!reduce&&birth<0&&tide<0){if(flash<=0&&Math.random()<dt*.3){flash=.28;if(snd&&sndOn)thunder()}flash-=dt;bolt.intensity=flash>0?(Math.random()>.45?900:120):0}else{bolt.intensity=0;flash=0}
   fork.visible=impact===noImpact&&flash>0&&bolt.intensity>0;
   fork.material.opacity=Math.min(1,bolt.intensity/720);
@@ -3980,7 +4292,15 @@ renderer.setAnimationLoop(()=>{
     uTime.value=tt;
     uXv.value.set(1,0,0).transformDirection(camera.matrixWorldInverse);
     uZv.value.set(0,0,1).transformDirection(camera.matrixWorldInverse);
-    for(let i=0;i<CE;i++){cep[i*3+1]+=dt*ces[i];cep[i*3]+=Math.sin(tt*1.5+i)*dt*.5;if(cep[i*3+1]>hc+24)resetCE(i,false)}ceg.attributes.position.needsUpdate=true}
+    for(let i=0;i<CE;i++){
+      const j=i*3;
+      cep[j+1]+=dt*ces[i]*(1+.7*uBeat.value);
+      cep[j]+=dt*(Math.sin(tt*1.5+i)*.74+.09*(cep[j+1]-hc));
+      cep[j+2]+=dt*.42*Math.cos(i+tt);
+      if(cep[j+1]>hc+19)resetCE(i,false);
+    }
+    ceg.attributes.position.needsUpdate=true;
+  }
   gulls.visible=era>0&&settled;
   if(gulls.visible&&!reduce)flyGulls(tt);
   if(!reduce)beacon.scale.setScalar(8+1.6*Math.sin(tt*2.8));
@@ -4003,7 +4323,8 @@ renderer.setAnimationLoop(()=>{
   // etiquetas: se colocan por prioridad (la elegida, las regiones, los lugares) y las que chocan se desvanecen
   const w=stage.clientWidth,h=stage.clientHeight,obs=OB.map(e=>e.getBoundingClientRect()),cand=[];
   spireLabel.pos.y=9+towerDepth+tower.position.y;
-  const closeRegion=controls.target.distanceToSquared(flatsLabel.pos)<36*36?flatsLabel:
+  const closeRegion=controls.target.distanceToSquared(heartTarget)<33*33&&camera.position.distanceTo(heartTarget)<(w<=760?288:201)?heartLabel:
+    controls.target.distanceToSquared(flatsLabel.pos)<36*36?flatsLabel:
     controls.target.distanceToSquared(crownLabel.pos)<37*37?crownLabel:
     controls.target.distanceToSquared(bayLabel.pos)<32*32?bayLabel:
     controls.target.distanceToSquared(coastLabel.pos)<42*42?coastLabel:
@@ -4011,7 +4332,8 @@ renderer.setAnimationLoop(()=>{
   for(const l of LB){let vis=l.eras.includes(era)&&settled;const d=camera.position.distanceTo(l.pos);
     if(l===closeRegion)vis=false;
     const inFlats=closeRegion===flatsLabel&&flatsPlaces.includes(l);
-    if(l.kind==='pl'&&d>150&&l!==selLb&&!inFlats)vis=false;
+    const inHeart=closeRegion===heartLabel&&heartPlaces.includes(l);
+    if(l.kind==='pl'&&d>150&&l!==selLb&&!inFlats&&!inHeart)vis=false;
     if(l.kind==='reg'&&d<48)vis=false;
     if(vis){
       v.copy(l.pos).project(camera);
