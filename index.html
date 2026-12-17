@@ -68,11 +68,14 @@ p{text-wrap:pretty}
 .btn:hover{border-color:var(--mut)}
 .btn.pri{background:var(--ember);border-color:var(--ember);color:#2a1209;font-weight:700}
 .btn[disabled]{opacity:.4;cursor:default}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.wk{display:inline-flex;align-items:center;min-height:44px;margin-top:.6em;color:var(--ember);font-weight:500;text-decoration:none}
+.wk:hover{text-decoration:underline}
 </style>
 <header id="top" class="box">
   <h1>Vael'mar</h1>
   <p>El archipiélago del titán caído</p>
-  <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><button class="btn" id="bt-snd" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="snd-t">Sonido</span></button></div>
+  <div class="acts"><button class="btn pri" id="bt-tour">Seguir a Nimae</button><button class="btn" id="bt-home">Vista general</button><a class="btn" id="bt-wiki" href="https://wdgonz.github.io/vaelmar/wiki/">Enciclopedia</a><button class="btn" id="bt-snd" aria-pressed="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="snd-t">Sonido</span></button></div>
   <label id="music" hidden title="La memoria del mar">
     <span aria-hidden="true">♫</span> Música
     <input id="music-level" type="range" min="0" max="100" value="50">
@@ -4298,6 +4301,8 @@ function followFirst(t){
 
 /* ---------- Ficha ---------- */
 const pc=$('#pc');
+const WIKI='https://wdgonz.github.io/vaelmar/wiki/';
+const wk=id=>`<a class="wk" href="${WIKI}#${id}">Leer en la enciclopedia →</a>`;
 const dot=c=>`<i class="dot" style="background:${c}"></i>`;
 let tour=-1;
 function home(){
@@ -4317,7 +4322,7 @@ function openEra(){
 }
 function openReg(id){
   tour=-1;sel(null);const r=REG.find(q=>q.id===id);
-  pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>`;
+  pc.innerHTML=`<button class="back" data-go="home">← Todas las regiones</button><p class="kick">${dot(r.c)}${r.parte}</p><h2>${r.n}</h2><dl><dt>Deidad</dt><dd>${r.deidad}</dd><dt>Paisaje</dt><dd>${r.paisaje}</dd><dt>Clima</dt><dd>${r.clima}</dd></dl><h3>Lugares</h3><ul class="pl">${PL.filter(p=>p.r===id).map(p=>{const ok=p.e.includes(era);return`<li><button data-pl="${p.id}"${ok?'':' class="gone"'}><span>${p.n}${ok?'':'<br><small>No existe en esta era</small>'}</span></button></li>`}).join('')}</ul>${wk(r.id)}`;
   showPanel();
   if(id==='bosque'&&era>0)fitLandmark(-62,8,-29,.1,.6,75,37,22);
   else if(id==='corazon')fitLandmark(0,4.3,-7,.19,.69,70,stage.clientWidth<=760?45:41,20);
@@ -4329,12 +4334,12 @@ function openReg(id){
 }
 function openPl(id){
   tour=-1;const p=PL.find(q=>q.id===id),r=REG.find(q=>q.id===p.r);sel(p.lb);
-  pc.innerHTML=`<button class="back" data-reg="${r.id}">← ${r.n}</button><p class="kick">${dot(r.c)}${r.n}</p><h2>${p.n}</h2><p class="lg">${p.l}</p>${p.e.includes(era)?'':'<p class="note">En la era que estás viendo este lugar todavía no existe o ya desapareció.</p>'}`;
+  pc.innerHTML=`<button class="back" data-reg="${r.id}">← ${r.n}</button><p class="kick">${dot(r.c)}${r.n}</p><h2>${p.n}</h2><p class="lg">${p.l}</p>${p.e.includes(era)?'':'<p class="note">En la era que estás viendo este lugar todavía no existe o ya desapareció.</p>'}${wk(p.id)}`;
   showPanel();focusPlace(p,36);
 }
 function openCh(id){
   tour=-1;sel(null);const c=CH.find(q=>q.id===id),p=PL.find(q=>q.id===c.pl);
-  pc.innerHTML=`<button class="back" data-go="home">← Volver</button><div class="av big">${AV[c.id]}</div><p class="kick">${c.pueblo==='Dios'?'Dios':'Pueblo: '+c.pueblo}</p><h2>${c.n}</h2><dl><dt>Papel</dt><dd>${c.papel}</dd><dt>Quiere</dt><dd>${c.quiere}</dd><dt>Dónde</dt><dd>${p.n}</dd></dl><button class="btn pbtn" data-pl="${p.id}">Ir a ${p.n}</button>`;
+  pc.innerHTML=`<button class="back" data-go="home">← Volver</button><div class="av big">${AV[c.id]}</div><p class="kick">${c.pueblo==='Dios'?'Dios':'Pueblo: '+c.pueblo}</p><h2>${c.n}</h2><dl><dt>Papel</dt><dd>${c.papel}</dd><dt>Quiere</dt><dd>${c.quiere}</dd><dt>Dónde</dt><dd>${p.n}</dd></dl><button class="btn pbtn" data-pl="${p.id}">Ir a ${p.n}</button><br>${wk(c.id==='voz'?'voz-sareth':c.id)}`;
   pc.scrollTop=0;showPanel();
 }
 function stop(i){
@@ -4938,6 +4943,14 @@ renderer.setAnimationLoop(()=>{
 const OB=[$('#top'),$('#panel'),$('#eras')];
 document.fonts.ready.then(()=>LB.forEach(l=>l.w=0));
 home();
+/* Enlaces desde la enciclopedia: #lugar-x, #region-x, #personaje-x */
+function fromHash(){
+  const h=decodeURIComponent(location.hash.slice(1));let m;
+  if((m=h.match(/^lugar-(.+)$/))&&PL.some(p=>p.id===m[1]))openPl(m[1]);
+  else if((m=h.match(/^region-(.+)$/))&&REG.some(r=>r.id===m[1]))openReg(m[1]);
+  else if((m=h.match(/^personaje-(.+)$/))&&CH.some(c=>c.id===m[1]))openCh(m[1]);
+}
+addEventListener('hashchange',fromHash);fromHash();
 window.__vael=true;
 /* Medición para consola: __vaelStats() tras un par de frames deja ver el coste real. */
 window.__vaelStats=()=>({llamadas:renderer.info.render.calls,triangulos:renderer.info.render.triangles,materiales:MC.size,geometrias:renderer.info.memory.geometries,texturas:renderer.info.memory.textures,dpr:+renderer.getPixelRatio().toFixed(2),calidad:QL?'baja':'alta',ms:+qema.toFixed(1)});

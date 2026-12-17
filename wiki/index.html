@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vael'mar: enciclopedia</title>
+<meta name="claude:search" content="Enciclopedia estilo wiki del mundo de fantasía de Vael'mar, un archipiélago formado por el cuerpo de un titán caído. Reúne artículos sobre dioses, regiones, lugares, pueblos, personajes, eras, reliquias, criaturas y costumbres, con buscador, fichas, minimapas y enlaces al mapa 3D. Se parece a una wiki de un universo literario o a un atlas de fantasía.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: un códice de fantasía que se consulta de noche; tranquilo, legible y con atmósfera
+   IDEA: la enciclopedia es un atlas encuadernado del archipiélago: cada artículo tiene su lámina (minimapa o retrato)
+   PICTURE: en la portada, la silueta del gigante caído como mapa; en cada artículo, la ficha con el minimapa o el retrato
+   COLOUR and TYPE: mar profundo, sal y brasa como en el mapa 3D; Marcellus para títulos, Alegreya Sans para leer
+   LAYOUT: barra superior con buscador; índice de categorías a la izquierda; artículo con ficha a la derecha; en móvil todo en una columna */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1e8,#071a1d);--bg2:light-dark(#ebe6d8,#0b2428);--card:light-dark(#fffdf7,#0e2b30);--ink:light-dark(#14282b,#eef3ef);--mut:light-dark(#566d6e,#a9c0bc);--line:light-dark(#d6cfbd,rgba(238,243,239,.14));--sea:light-dark(#0d5a5c,#4fc1b5);--ember:light-dark(#c2461f,#ff7a4d);--salt:light-dark(#0e3a3e,#f3efe4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;line-height:1.1;margin:0;color:var(--salt);text-wrap:balance}
+a{color:var(--sea);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{color:var(--ember)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:10px max(3vw,14px);background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:var(--salt);flex:none}
+.logo b{font:28px/1 Marcellus,Georgia,serif;font-weight:400}
+.logo span{color:var(--mut);font-size:15px}
+.srch{position:relative;flex:1;max-width:520px;margin-left:auto}
+.srch input{width:100%;min-height:44px;padding:0 14px 0 40px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.srch svg{position:absolute;left:14px;top:13px;width:18px;height:18px;stroke:var(--mut)}
+#res{position:absolute;left:0;right:0;top:50px;margin:0;padding:6px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.25);max-height:60vh;overflow:auto;display:none}
+#res.on{display:block}
+#res a{display:block;padding:8px 10px;border-radius:9px;text-decoration:none;color:var(--ink)}
+#res a:hover,#res a.act{background:var(--bg2)}
+#res small{display:block;color:var(--mut);font-size:14px;line-height:1.3}
+#res .cat{float:right;font-size:13px;color:var(--mut);margin-left:8px}
+.maplink{flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;background:var(--ember);color:#24110a;font-weight:700;text-decoration:none}
+.maplink:hover{color:#24110a;filter:brightness(1.08)}
+@media (max-width:720px){.logo span{display:none}.bar{flex-wrap:wrap;gap:10px}.srch{order:3;max-width:none;flex-basis:100%}.maplink{margin-left:auto}}
+</style>
+<header class="bar">
+  <a class="logo" href="#"><b>Vael'mar</b><span>Enciclopedia del archipiélago</span></a>
+  <div class="srch" role="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Buscar en la enciclopedia" autocomplete="off" aria-label="Buscar en la enciclopedia" aria-controls="res">
+    <ul id="res" role="listbox"></ul>
+  </div>
+  <a class="maplink" id="maplink" href="https://wdgonz.github.io/vaelmar/">Mapa 3D</a>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:clamp(20px,3vw,44px);max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,36px) max(3vw,14px) 64px}
+nav.side{position:sticky;top:84px;align-self:start}
+nav.side h2{font-size:15px;color:var(--mut);font-family:'Alegreya Sans',sans-serif;font-weight:500;margin:0 0 8px}
+nav.side ul{list-style:none;margin:0 0 16px;padding:0}
+nav.side a{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;text-decoration:none;color:var(--ink)}
+nav.side a:hover{background:var(--bg2)}
+nav.side a.on{background:var(--bg2);color:var(--ember)}
+nav.side a span{color:var(--mut);font-size:14px}
+.rnd{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer}
+.rnd:hover{border-color:var(--ember)}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}nav.side{position:static}nav.side h2{display:none}nav.side ul{display:flex;gap:6px;overflow-x:auto;margin:0;padding-bottom:4px}nav.side li{flex:none}nav.side a{border:1px solid var(--line);border-radius:999px;padding:6px 12px}nav.side a span{display:none}.rnd{display:none}}
+</style>
+<div class="wrap">
+<nav class="side" aria-label="Categorías">
+  <h2>Categorías</h2>
+  <ul id="cats"></ul>
+  <button class="rnd" id="rnd">Artículo al azar</button>
+</nav>
+
+<style>
+main{min-height:60vh}
+main:focus{outline:none}
+.crumb{font-size:15px;color:var(--mut);margin:0 0 6px}
+.crumb a{color:var(--mut)}
+main h1{font-size:clamp(34px,4.6vw,50px)}
+.lead{font-size:19px;color:var(--mut);margin:.55em 0 1.1em;max-width:62ch}
+.art{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:clamp(20px,3vw,40px);align-items:start}
+.body{max-width:68ch}
+.body h2{font-size:26px;margin:1.4em 0 .4em;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.body p{margin:0 0 1em}
+.body ul,.body ol{margin:0 0 1em;padding-left:1.3em}
+.body li{margin:.25em 0}
+.body table{border-collapse:collapse;margin:0 0 1.2em;min-width:260px}
+.body th,.body td{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left}
+.body td:last-child,.body th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+a.broken{color:var(--mut);text-decoration:underline dotted}
+.secret{position:relative;margin:0 0 1em;padding:14px 16px;border-radius:12px;border:1px dashed var(--ember);background:color-mix(in srgb,var(--ember) 7%,transparent)}
+.secret p{margin:0;filter:blur(6px);user-select:none;transition:filter .3s}
+.secret.open p{filter:none;user-select:auto}
+.secret button{position:absolute;inset:0;margin:auto;width:max-content;height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--ember);background:var(--card);color:var(--ember);font-weight:700;cursor:pointer}
+.secret.open button{display:none}
+.secret b.tag{display:block;font-size:13px;color:var(--ember);margin-bottom:4px;filter:none}
+aside.info{position:sticky;top:84px;border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
+.plate{display:block;width:100%;aspect-ratio:1.35;background:var(--bg2)}
+.plate.av{aspect-ratio:1;padding:18px;background:radial-gradient(circle at 50% 40%,var(--bg2),var(--card))}
+.plate.av svg{width:100%;height:100%;max-width:240px;display:block;margin:auto;border-radius:50%;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+@media (max-width:980px){.plate.av{aspect-ratio:auto;height:250px}}
+.info h3{font-size:20px;padding:14px 16px 0}
+.info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;margin:10px 16px 14px;font-size:15px;line-height:1.4}
+.info dt{color:var(--mut)}.info dd{margin:0}
+.info .go{display:flex;justify-content:center;align-items:center;min-height:44px;margin:0 16px 16px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-weight:500}
+.info .go:hover{border-color:var(--ember)}
+.see{margin-top:2em;padding-top:1em;border-top:1px solid var(--line)}
+.see h2{font-size:20px;border:0;margin:0 0 .6em}
+.body .chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.chips a{display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-size:15px;color:var(--ink)}
+.chips a:hover{border-color:var(--ember);color:var(--ember)}
+@media (max-width:980px){.art{grid-template-columns:minmax(0,1fr)}aside.info{position:static;order:-1;max-width:440px}}
+</style>
+<main id="main" tabindex="-1"></main>
+</div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(18px,3vw,40px);align-items:center;margin-bottom:34px}
+.hero p{font-size:19px;max-width:56ch;margin:.6em 0 0}
+.hero .stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:18px;color:var(--mut);font-size:15px}
+.hero .stats b{display:block;font:30px/1 Marcellus,Georgia,serif;color:var(--salt)}
+.bigmap{width:100%;display:block;border-radius:20px;border:1px solid var(--line);background:var(--bg2)}
+.bigmap a ellipse,.bigmap a path{transition:fill-opacity .2s}
+.bigmap a:hover ellipse,.bigmap a:hover path{fill-opacity:1}
+.bigmap text{pointer-events:none}
+.sec{margin:38px 0 0}
+.sec>h2{font-size:28px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.card{display:block;padding:16px 16px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:var(--ink);height:100%}
+.card:hover{border-color:var(--ember);color:var(--ink)}
+.card h3{font-size:21px;margin-bottom:4px}
+.card p{margin:0;color:var(--mut);font-size:15px;line-height:1.45}
+.card .n{float:right;font:18px Marcellus,Georgia,serif;color:var(--ember)}
+.card .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:2px;box-shadow:0 0 0 1px var(--line)}
+.card.ch{display:flex;gap:14px;align-items:center}
+.card.ch .av{width:64px;height:64px;flex:none;border-radius:50%;overflow:hidden}
+.card.ch .av svg{width:100%;height:100%;display:block}
+.feat{display:grid;grid-template-columns:120px minmax(0,1fr);gap:18px;align-items:center;padding:18px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+.feat .k{font-size:14px;color:var(--ember);font-weight:700}
+.feat h3{font-size:28px;margin:2px 0 6px}
+.feat p{margin:0 0 6px}
+.tl{list-style:none;margin:0;padding:0 0 0 22px;border-left:2px solid var(--line)}
+.tl li{position:relative;margin:0 0 14px}
+.tl li::before{content:'';position:absolute;left:-29px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--mut)}
+.tl li.era::before{background:var(--ember);border-color:var(--ember)}
+.tl .d{display:block;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.tl li.era a{font:21px Marcellus,Georgia,serif}
+.tl p{margin:2px 0 0;color:var(--mut);font-size:15px}
+.note{color:var(--mut);font-size:14px}
+@media (max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.feat{grid-template-columns:80px minmax(0,1fr)}}
+</style>
+<footer class="note" style="text-align:center;padding:0 16px 40px">Universo original de Vael'mar. Los textos amplían la biblia del mundo; el mapa 3D está en <a href="https://wdgonz.github.io/vaelmar/">wdgonz.github.io/vaelmar</a>.</footer>
+
+<script src="avatars.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const V=window.VAEL,AV=window.VAEL_AV||{},MAP='https://wdgonz.github.io/vaelmar/';
+const A=Object.fromEntries(V.arts.map(a=>[a.id,a])),C=Object.fromEntries(V.cats.map(c=>[c.id,c]));
+const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const inline=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,id,txt)=>{
+  if(id.startsWith('cat-')&&C[id.slice(4)])return `<a href="#${id}">${txt||C[id.slice(4)].n}</a>`;
+  const a=A[id];return a?`<a href="#${id}">${txt||a.t}</a>`:`<a class="broken">${txt||id}</a>`});
+function render(src){
+  const out=[];
+  for(const block of src.trim().split(/\n\s*\n/)){
+    const lines=block.split('\n');let buf=[];
+    const flush=()=>{if(buf.length){out.push('<p>'+buf.map(inline).join(' ')+'</p>');buf=[]}};
+    for(let i=0;i<lines.length;i++){
+      const l=lines[i];
+      if(l.startsWith('## ')){flush();out.push(`<h2>${inline(l.slice(3))}</h2>`)}
+      else if(l.startsWith('!! ')){flush();out.push(`<div class="secret"><b class="tag">Secreto</b><p>${inline(l.slice(3))}</p><button type="button">Revelar el secreto</button></div>`)}
+      else if(/^- /.test(l)||/^\d+\. /.test(l)){flush();const ord=/^\d/.test(l),items=[];while(i<lines.length&&(/^- /.test(lines[i])||/^\d+\. /.test(lines[i]))){items.push(lines[i].replace(/^(- |\d+\. )/,''));i++}i--;out.push(`<${ord?'ol':'ul'}>${items.map(x=>`<li>${inline(x)}</li>`).join('')}</${ord?'ol':'ul'}>`)}
+      else if(l.startsWith('|')){flush();const rows=[];while(i<lines.length&&lines[i].startsWith('|')){if(!/^\|[-| ]+\|$/.test(lines[i]))rows.push(lines[i].split('|').slice(1,-1).map(s=>s.trim()));i++}i--;out.push(`<table><thead><tr>${rows[0].map(c=>`<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r=>`<tr>${r.map(c=>`<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`)}
+      else buf.push(l);
+    }
+    flush();
+  }
+  return out.join('');
+}
+
+/* Minimapa: las islas del archipiélago con la región resaltada y el lugar marcado */
+const D=Math.PI/180;
+const SH=[['corona',0,-58,31,13.5],['bosque',-62,-29,37,15],['corazon',0,-7,32,22],['dedos',66,-10,19,14],['bahia',-59,25,32,15],['salinas',6,52,43,14],['mar',38,32,4.5,3.5]];
+[-60,-30,0,30,60].forEach(a=>{const L=a===0?29:25;SH.push(['dedos',66+L*Math.cos(a*D),-10+L*Math.sin(a*D),a===0?11:9,3.4,a])});
+const REGCOL={corona:'#8a9099',bosque:'#6fa06a',corazon:'#ff7a4d',dedos:'#c9a46a',bahia:'#8e8a58',salinas:'#e9e4d6',mar:'#4fc1b5'};
+const REGN={corona:'La Corona Rota',bosque:'El Bosque',corazon:'El Corazón',dedos:'Los Dedos',bahia:'La Bahía',salinas:'Las Salinas'};
+function islands(hl,link){
+  return SH.map(([r,x,z,rx,rz,rot])=>{const on=!hl||hl===r;const e=`<ellipse cx="${x.toFixed(1)}" cy="${z.toFixed(1)}" rx="${rx}" ry="${rz}"${rot?` transform="rotate(${rot} ${x.toFixed(1)} ${z.toFixed(1)})"`:''} fill="${on&&hl?REGCOL[r]:link?REGCOL[r]:'#35575a'}" fill-opacity="${hl?(on?.95:.55):.78}" stroke="#061a1d" stroke-opacity=".35" stroke-width=".6"/>`;
+    return link&&r!=='mar'?`<a href="#${r}" aria-label="${REGN[r]}">${e}</a>`:e}).join('');
+}
+function minimap(a){
+  const hl=a.reg||(A[a.reg]?.reg);
+  const bay=`<circle cx="-46" cy="22.5" r="7" fill="#0d4a4f"/>`;
+  const dot=a.x!=null?`<circle cx="${a.x}" cy="${a.z}" r="7" fill="none" stroke="#ff7a4d" stroke-width="1.6"/><circle cx="${a.x}" cy="${a.z}" r="3" fill="#ff7a4d"/>`:'';
+  return `<svg class="plate" viewBox="-108 -80 228 164" role="img" aria-label="Minimapa de ${esc(a.t)}"><defs><radialGradient id="mm-sea" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#1f7f80"/><stop offset="1" stop-color="#082a2e"/></radialGradient></defs><rect x="-108" y="-80" width="228" height="164" fill="url(#mm-sea)"/>${islands(hl)}${bay}${dot}</svg>`;
+}
+function bigmap(){
+  const lab=[['corona',0,-80,'La Corona Rota'],['bosque',-62,-50,'El Bosque de los Susurros'],['corazon',0,24,'El Corazón de Kor'],['dedos',70,22,'Los Dedos'],['bahia',-59,50,'La Bahía de Orvane'],['salinas',6,76,'Las Salinas del Olvido']];
+  return `<svg class="bigmap" viewBox="-112 -96 236 184" role="img" aria-label="Mapa del archipiélago: toca una región para leer su artículo"><defs><radialGradient id="bm-sea" cx="50%" cy="48%" r="62%"><stop offset="0" stop-color="#2a9c98"/><stop offset=".55" stop-color="#0f4a4f"/><stop offset="1" stop-color="#061a1d"/></radialGradient></defs><rect x="-112" y="-96" width="236" height="184" fill="url(#bm-sea)"/>${islands(null,true)}<circle cx="-46" cy="22.5" r="7" fill="#0f4a4f"/><circle cx="0" cy="-7" r="4" fill="#ffcf9a"/><circle cx="0" cy="-7" r="9" fill="#ff7a4d" opacity=".35"/>${lab.map(([r,x,y,t])=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Marcellus,Georgia,serif" font-size="7.2" fill="#f3efe4" stroke="#061a1d" stroke-width="2" paint-order="stroke">${t}</text>`).join('')}<a href="#mar" aria-label="El Mar de las Lágrimas"><text x="70" y="62" text-anchor="middle" font-family="Alegreya Sans,sans-serif" font-style="italic" font-size="6.4" fill="#cfeeea">Mar de las Lágrimas</text></a></svg>`;
+}
+
+/* Enlaces inversos: qué artículos mencionan a cada uno */
+const BACK={};
+for(const a of V.arts){const txt=a.body+a.info.map(i=>i[1]).join(' ');for(const m of txt.matchAll(/\[\[([^\]|]+)/g)){if(A[m[1]]&&m[1]!==a.id)(BACK[m[1]]??=new Set).add(a.id)}}
+
+/* Índice lateral */
+$('#cats').innerHTML=V.cats.map(c=>`<li><a href="#cat-${c.id}" data-c="${c.id}">${c.n}<span>${V.arts.filter(a=>a.c===c.id).length}</span></a></li>`).join('');
+
+const main=$('#main');
+const card=a=>a.av?`<a class="card ch" href="#${a.id}"><span class="av">${AV[a.av]}</span><span><h3>${esc(a.t)}</h3><p>${esc(a.s)}</p></span></a>`:`<a class="card" href="#${a.id}"><h3><i class="sw" style="background:${a.col||'var(--mut)'}"></i>${esc(a.t)}</h3><p>${esc(a.s)}</p></a>`;
+
+function home(){
+  const hist=V.arts.filter(a=>a.c==='historia').sort((x,y)=>x.ord-y.ord);
+  const feat=A[V.arts.filter(a=>a.c!=='historia')[Math.floor(Date.now()/864e5)%60]?.id]||A.kor;
+  main.innerHTML=`<section class="hero"><div><h1>El archipiélago del titán caído</h1><p>Vael'mar es un mundo hecho con el cuerpo de un dios muerto: cada isla es un fragmento del titán [[kor]], y el mar que las rodea son las lágrimas de [[ondria]], la diosa que lo amó. Esta enciclopedia reúne todo lo que se sabe de sus dioses, sus pueblos y su historia.</p><div class="stats"><span><b>${V.arts.length}</b>artículos</span><span><b>312 d.H.</b>año actual</span><span><b>9</b>latidos por día</span></div></div>${bigmap()}</section>
+  <section class="sec"><h2>Artículo del día</h2><a class="feat card" href="#${feat.id}">${feat.av?`<span class="av" style="width:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:block">${AV[feat.av]}</span>`:minimap(feat).replace('class="plate"','style="width:100%;border-radius:12px;display:block"')}<span><span class="k">${C[feat.c].n}</span><h3>${esc(feat.t)}</h3><p>${esc(feat.s)}</p></span></a></section>
+  <section class="sec"><h2>Explorar por categoría</h2><div class="grid">${V.cats.map(c=>`<a class="card" href="#cat-${c.id}"><span class="n">${V.arts.filter(a=>a.c===c.id).length}</span><h3>${c.n}</h3><p>${esc(c.d)}</p></a>`).join('')}</div></section>
+  <section class="sec"><h2>Personajes</h2><div class="grid">${V.arts.filter(a=>a.c==='personajes'&&!a.hist).concat(A.thaal).map(card).join('')}</div></section>
+  <section class="sec"><h2>Cronología</h2><ol class="tl">${hist.map(a=>`<li class="${a.id.startsWith('era-')?'era':''}"><span class="d">${esc(a.era)}</span> <a href="#${a.id}">${esc(a.t)}</a><p>${esc(a.s)}</p></li>`).join('')}</ol></section>`;
+  main.querySelector('.hero p').innerHTML=inline(main.querySelector('.hero p').textContent);
+  setTitle('Vael\'mar: enciclopedia');mark(null);
+}
+function category(id){
+  const c=C[id];if(!c)return home();
+  let list=V.arts.filter(a=>a.c===id);
+  if(id==='historia')list.sort((x,y)=>x.ord-y.ord);else list.sort((x,y)=>x.t.localeCompare(y.t,'es'));
+  const groups=id==='personajes'?[['Protagonistas del presente',list.filter(a=>!a.hist)],['Figuras históricas',list.filter(a=>a.hist)]]:id==='lugares'?Object.keys(REGN).concat('mar').map(r=>[A[r].t,list.filter(a=>a.reg===r)]):[[null,list]];
+  main.innerHTML=`<p class="crumb"><a href="#">Inicio</a> › Categoría</p><h1>${c.n}</h1><p class="lead">${esc(c.d)}</p>${groups.filter(g=>g[1].length).map(([t,l])=>`${t?`<h2 style="font-size:22px;margin:26px 0 12px">${esc(t)}</h2>`:''}<div class="grid">${l.map(card).join('')}</div>`).join('')}`;
+  setTitle(c.n+' · Vael\'mar');mark(id);
+}
+function article(a){
+  const c=C[a.c];
+  const map=a.map||(a.av?'personaje-'+a.av:null);
+  const back=[...(BACK[a.id]||[])].map(id=>A[id]).sort((x,y)=>x.t.localeCompare(y.t,'es'));
+  main.innerHTML=`<p class="crumb"><a href="#">Inicio</a> › <a href="#cat-${c.id}">${c.n}</a></p><h1>${esc(a.t)}</h1><p class="lead">${esc(a.s)}</p>
+  <div class="art"><div class="body">${render(a.body)}${back.length?`<div class="see"><h2>Mencionado en</h2><ul class="chips">${back.map(b=>`<li><a href="#${b.id}">${esc(b.t)}</a></li>`).join('')}</ul></div>`:''}</div>
+  <aside class="info" aria-label="Ficha">${a.av?`<div class="plate av">${AV[a.av]}</div>`:a.reg||a.x!=null?minimap(a):''}<h3>${esc(a.t)}</h3><dl>${a.info.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${inline(v)}</dd>`).join('')}</dl>${map?`<a class="go" href="${MAP}#${map}">Ver en el mapa 3D</a>`:''}</aside></div>`;
+  main.querySelectorAll('.secret button').forEach(b=>b.addEventListener('click',()=>b.parentNode.classList.add('open')));
+  setTitle(a.t+' · Vael\'mar');mark(a.c);
+}
+function setTitle(t){document.title=t}
+function mark(cid){document.querySelectorAll('#cats a').forEach(x=>x.classList.toggle('on',x.dataset.c===cid))}
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(!h)home();else if(h.startsWith('cat-'))category(h.slice(4));else if(A[h])article(A[h]);else home();
+  scrollTo(0,0);main.focus({preventScroll:true});
+}
+addEventListener('hashchange',route);route();
+
+/* Artículo al azar */
+$('#rnd').addEventListener('click',()=>{const a=V.arts[Math.floor(Math.random()*V.arts.length)];location.hash=a.id});
+
+/* Buscador: título, resumen y texto, sin tildes */
+const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const IDX=V.arts.map(a=>({a,t:norm(a.t),s:norm(a.s),b:norm(a.body.replace(/\[\[[^\]|]+\|?([^\]]*)\]\]/g,'$1'))}));
+const q=$('#q'),res=$('#res');let act=-1;
+function search(){
+  const v=norm(q.value.trim());act=-1;
+  if(v.length<2){res.classList.remove('on');res.innerHTML='';return}
+  const words=v.split(/\s+/);
+  const hits=IDX.map(x=>{let sc=0;for(const w of words){if(x.t.includes(w))sc+=x.t.startsWith(w)?10:6;else if(x.s.includes(w))sc+=3;else if(x.b.includes(w))sc+=1;else return null}return [sc,x.a]}).filter(Boolean).sort((p,r)=>r[0]-p[0]).slice(0,8);
+  res.innerHTML=hits.length?hits.map(([,a])=>`<li><a href="#${a.id}"><span class="cat">${C[a.c].n}</span>${esc(a.t)}<small>${esc(a.s)}</small></a></li>`).join(''):'<li class="note" style="padding:8px 10px">No hay artículos con esas palabras.</li>';
+  res.classList.add('on');
+}
+q.addEventListener('input',search);
+q.addEventListener('keydown',e=>{const L=[...res.querySelectorAll('a')];if(!L.length)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();act=(act+(e.key==='ArrowDown'?1:-1)+L.length)%L.length;L.forEach((x,i)=>x.classList.toggle('act',i===act))}
+  else if(e.key==='Enter'){e.preventDefault();location.hash=(L[act]||L[0]).getAttribute('href');close()}
+  else if(e.key==='Escape')close()});
+const close=()=>{res.classList.remove('on');q.value='';q.blur()};
+res.addEventListener('click',e=>{if(e.target.closest('a'))setTimeout(close,0)});
+document.addEventListener('click',e=>{if(!e.target.closest('.srch'))res.classList.remove('on')});
+addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}});
+}
+</script>
+</body>
+</html>
